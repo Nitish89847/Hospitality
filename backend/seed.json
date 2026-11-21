@@ -1,0 +1,1408 @@
+[
+{
+  "model": "admin.logentry",
+  "pk": 1,
+  "fields": {
+    "action_time": "2026-09-18T19:14:42.846Z",
+    "user": 1,
+    "content_type": 7,
+    "object_id": "1",
+    "object_repr": "Policy object (1)",
+    "action_flag": 1,
+    "change_message": "[{\"added\": {}}]"
+  }
+},
+{
+  "model": "admin.logentry",
+  "pk": 2,
+  "fields": {
+    "action_time": "2026-09-18T19:15:50.605Z",
+    "user": 1,
+    "content_type": 8,
+    "object_id": "1",
+    "object_repr": "Fortis Hospital",
+    "action_flag": 1,
+    "change_message": "[{\"added\": {}}]"
+  }
+},
+{
+  "model": "admin.logentry",
+  "pk": 3,
+  "fields": {
+    "action_time": "2026-09-18T19:16:46.765Z",
+    "user": 1,
+    "content_type": 9,
+    "object_id": "1",
+    "object_repr": "RoomType object (1)",
+    "action_flag": 1,
+    "change_message": "[{\"added\": {}}]"
+  }
+},
+{
+  "model": "admin.logentry",
+  "pk": 4,
+  "fields": {
+    "action_time": "2026-09-18T19:20:24.345Z",
+    "user": 1,
+    "content_type": 7,
+    "object_id": "2",
+    "object_repr": "Policy object (2)",
+    "action_flag": 1,
+    "change_message": "[{\"added\": {}}]"
+  }
+},
+{
+  "model": "admin.logentry",
+  "pk": 5,
+  "fields": {
+    "action_time": "2026-09-18T19:21:35.141Z",
+    "user": 1,
+    "content_type": 8,
+    "object_id": "2",
+    "object_repr": "Apollo Hospitals",
+    "action_flag": 1,
+    "change_message": "[{\"added\": {}}]"
+  }
+},
+{
+  "model": "admin.logentry",
+  "pk": 6,
+  "fields": {
+    "action_time": "2026-09-18T19:22:05.449Z",
+    "user": 1,
+    "content_type": 9,
+    "object_id": "2",
+    "object_repr": "RoomType object (2)",
+    "action_flag": 1,
+    "change_message": "[{\"added\": {}}]"
+  }
+},
+{
+  "model": "admin.logentry",
+  "pk": 7,
+  "fields": {
+    "action_time": "2026-09-19T07:09:47.693Z",
+    "user": 1,
+    "content_type": 9,
+    "object_id": "3",
+    "object_repr": "Apollo Hospitals - General Ward",
+    "action_flag": 1,
+    "change_message": "[{\"added\": {}}]"
+  }
+},
+{
+  "model": "admin.logentry",
+  "pk": 8,
+  "fields": {
+    "action_time": "2026-09-19T07:10:24.240Z",
+    "user": 1,
+    "content_type": 9,
+    "object_id": "4",
+    "object_repr": "Apollo Hospitals - Private (Single Occupancy)",
+    "action_flag": 1,
+    "change_message": "[{\"added\": {}}]"
+  }
+},
+{
+  "model": "admin.logentry",
+  "pk": 9,
+  "fields": {
+    "action_time": "2026-09-19T07:10:41.610Z",
+    "user": 1,
+    "content_type": 9,
+    "object_id": "5",
+    "object_repr": "Apollo Hospitals - ICU (Intensive Care Unit)",
+    "action_flag": 1,
+    "change_message": "[{\"added\": {}}]"
+  }
+},
+{
+  "model": "admin.logentry",
+  "pk": 10,
+  "fields": {
+    "action_time": "2026-09-19T07:14:32.979Z",
+    "user": 1,
+    "content_type": 7,
+    "object_id": "2",
+    "object_repr": "Policy object (2)",
+    "action_flag": 2,
+    "change_message": "[{\"changed\": {\"fields\": [\"Room eligibility\"]}}]"
+  }
+},
+{
+  "model": "admin.logentry",
+  "pk": 11,
+  "fields": {
+    "action_time": "2026-09-19T07:17:12.556Z",
+    "user": 1,
+    "content_type": 9,
+    "object_id": "2",
+    "object_repr": "Apollo Hospitals - Semi_Private (2-bed)",
+    "action_flag": 2,
+    "change_message": "[{\"changed\": {\"fields\": [\"Category\"]}}]"
+  }
+},
+{
+  "model": "admin.logentry",
+  "pk": 12,
+  "fields": {
+    "action_time": "2026-09-19T07:24:20.899Z",
+    "user": 1,
+    "content_type": 7,
+    "object_id": "2",
+    "object_repr": "Policy object (2)",
+    "action_flag": 2,
+    "change_message": "[{\"changed\": {\"fields\": [\"Room eligibility\"]}}]"
+  }
+},
+{
+  "model": "admin.logentry",
+  "pk": 13,
+  "fields": {
+    "action_time": "2026-09-28T14:43:58.274Z",
+    "user": 1,
+    "content_type": 12,
+    "object_id": "1",
+    "object_repr": "Nitish_insurer",
+    "action_flag": 1,
+    "change_message": "[{\"added\": {}}]"
+  }
+},
+{
+  "model": "admin.logentry",
+  "pk": 14,
+  "fields": {
+    "action_time": "2026-10-04T06:15:03.626Z",
+    "user": 1,
+    "content_type": 12,
+    "object_id": "2",
+    "object_repr": "Star Health",
+    "action_flag": 1,
+    "change_message": "[{\"added\": {}}]"
+  }
+},
+{
+  "model": "admin.logentry",
+  "pk": 15,
+  "fields": {
+    "action_time": "2026-10-04T06:15:07.826Z",
+    "user": 1,
+    "content_type": 12,
+    "object_id": "3",
+    "object_repr": "HDFC Ergo",
+    "action_flag": 1,
+    "change_message": "[{\"added\": {}}]"
+  }
+},
+{
+  "model": "admin.logentry",
+  "pk": 16,
+  "fields": {
+    "action_time": "2026-10-04T06:15:20.184Z",
+    "user": 1,
+    "content_type": 12,
+    "object_id": "4",
+    "object_repr": "PM-JAY",
+    "action_flag": 1,
+    "change_message": "[{\"added\": {}}]"
+  }
+},
+{
+  "model": "admin.logentry",
+  "pk": 17,
+  "fields": {
+    "action_time": "2026-10-04T06:20:46.899Z",
+    "user": 1,
+    "content_type": 13,
+    "object_id": "1",
+    "object_repr": "Star Health - Star Comprehensive 5L",
+    "action_flag": 1,
+    "change_message": "[{\"added\": {}}]"
+  }
+},
+{
+  "model": "admin.logentry",
+  "pk": 18,
+  "fields": {
+    "action_time": "2026-10-04T06:21:50.802Z",
+    "user": 1,
+    "content_type": 13,
+    "object_id": "2",
+    "object_repr": "Star Health - Star Premium 10L",
+    "action_flag": 1,
+    "change_message": "[{\"added\": {}}]"
+  }
+},
+{
+  "model": "admin.logentry",
+  "pk": 19,
+  "fields": {
+    "action_time": "2026-10-04T06:23:04.657Z",
+    "user": 1,
+    "content_type": 13,
+    "object_id": "3",
+    "object_repr": "HDFC Ergo - HDFC Optima Secure",
+    "action_flag": 1,
+    "change_message": "[{\"added\": {}}]"
+  }
+},
+{
+  "model": "admin.logentry",
+  "pk": 20,
+  "fields": {
+    "action_time": "2026-10-04T06:27:19.424Z",
+    "user": 1,
+    "content_type": 13,
+    "object_id": "4",
+    "object_repr": "PM-JAY - Ayushman Bharat Basic",
+    "action_flag": 1,
+    "change_message": "[{\"added\": {}}]"
+  }
+},
+{
+  "model": "admin.logentry",
+  "pk": 21,
+  "fields": {
+    "action_time": "2026-11-21T11:51:32.930Z",
+    "user": 1,
+    "content_type": 6,
+    "object_id": "1",
+    "object_repr": "Nitish (patient)",
+    "action_flag": 2,
+    "change_message": "[{\"changed\": {\"fields\": [\"Password\"]}}]"
+  }
+},
+{
+  "model": "admin.logentry",
+  "pk": 22,
+  "fields": {
+    "action_time": "2026-11-21T12:36:46.391Z",
+    "user": 3,
+    "content_type": 12,
+    "object_id": "1",
+    "object_repr": "Nitish_insurer",
+    "action_flag": 3,
+    "change_message": ""
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 1,
+  "fields": {
+    "name": "Can add log entry",
+    "content_type": 1,
+    "codename": "add_logentry"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 2,
+  "fields": {
+    "name": "Can change log entry",
+    "content_type": 1,
+    "codename": "change_logentry"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 3,
+  "fields": {
+    "name": "Can delete log entry",
+    "content_type": 1,
+    "codename": "delete_logentry"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 4,
+  "fields": {
+    "name": "Can view log entry",
+    "content_type": 1,
+    "codename": "view_logentry"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 5,
+  "fields": {
+    "name": "Can add permission",
+    "content_type": 3,
+    "codename": "add_permission"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 6,
+  "fields": {
+    "name": "Can change permission",
+    "content_type": 3,
+    "codename": "change_permission"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 7,
+  "fields": {
+    "name": "Can delete permission",
+    "content_type": 3,
+    "codename": "delete_permission"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 8,
+  "fields": {
+    "name": "Can view permission",
+    "content_type": 3,
+    "codename": "view_permission"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 9,
+  "fields": {
+    "name": "Can add group",
+    "content_type": 2,
+    "codename": "add_group"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 10,
+  "fields": {
+    "name": "Can change group",
+    "content_type": 2,
+    "codename": "change_group"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 11,
+  "fields": {
+    "name": "Can delete group",
+    "content_type": 2,
+    "codename": "delete_group"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 12,
+  "fields": {
+    "name": "Can view group",
+    "content_type": 2,
+    "codename": "view_group"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 13,
+  "fields": {
+    "name": "Can add content type",
+    "content_type": 4,
+    "codename": "add_contenttype"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 14,
+  "fields": {
+    "name": "Can change content type",
+    "content_type": 4,
+    "codename": "change_contenttype"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 15,
+  "fields": {
+    "name": "Can delete content type",
+    "content_type": 4,
+    "codename": "delete_contenttype"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 16,
+  "fields": {
+    "name": "Can view content type",
+    "content_type": 4,
+    "codename": "view_contenttype"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 17,
+  "fields": {
+    "name": "Can add session",
+    "content_type": 5,
+    "codename": "add_session"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 18,
+  "fields": {
+    "name": "Can change session",
+    "content_type": 5,
+    "codename": "change_session"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 19,
+  "fields": {
+    "name": "Can delete session",
+    "content_type": 5,
+    "codename": "delete_session"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 20,
+  "fields": {
+    "name": "Can view session",
+    "content_type": 5,
+    "codename": "view_session"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 21,
+  "fields": {
+    "name": "Can add user",
+    "content_type": 6,
+    "codename": "add_user"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 22,
+  "fields": {
+    "name": "Can change user",
+    "content_type": 6,
+    "codename": "change_user"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 23,
+  "fields": {
+    "name": "Can delete user",
+    "content_type": 6,
+    "codename": "delete_user"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 24,
+  "fields": {
+    "name": "Can view user",
+    "content_type": 6,
+    "codename": "view_user"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 25,
+  "fields": {
+    "name": "Can add policy",
+    "content_type": 7,
+    "codename": "add_policy"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 26,
+  "fields": {
+    "name": "Can change policy",
+    "content_type": 7,
+    "codename": "change_policy"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 27,
+  "fields": {
+    "name": "Can delete policy",
+    "content_type": 7,
+    "codename": "delete_policy"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 28,
+  "fields": {
+    "name": "Can view policy",
+    "content_type": 7,
+    "codename": "view_policy"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 29,
+  "fields": {
+    "name": "Can add hospital",
+    "content_type": 8,
+    "codename": "add_hospital"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 30,
+  "fields": {
+    "name": "Can change hospital",
+    "content_type": 8,
+    "codename": "change_hospital"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 31,
+  "fields": {
+    "name": "Can delete hospital",
+    "content_type": 8,
+    "codename": "delete_hospital"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 32,
+  "fields": {
+    "name": "Can view hospital",
+    "content_type": 8,
+    "codename": "view_hospital"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 33,
+  "fields": {
+    "name": "Can add room type",
+    "content_type": 9,
+    "codename": "add_roomtype"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 34,
+  "fields": {
+    "name": "Can change room type",
+    "content_type": 9,
+    "codename": "change_roomtype"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 35,
+  "fields": {
+    "name": "Can delete room type",
+    "content_type": 9,
+    "codename": "delete_roomtype"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 36,
+  "fields": {
+    "name": "Can view room type",
+    "content_type": 9,
+    "codename": "view_roomtype"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 37,
+  "fields": {
+    "name": "Can add journey",
+    "content_type": 10,
+    "codename": "add_journey"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 38,
+  "fields": {
+    "name": "Can change journey",
+    "content_type": 10,
+    "codename": "change_journey"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 39,
+  "fields": {
+    "name": "Can delete journey",
+    "content_type": 10,
+    "codename": "delete_journey"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 40,
+  "fields": {
+    "name": "Can view journey",
+    "content_type": 10,
+    "codename": "view_journey"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 41,
+  "fields": {
+    "name": "Can add journey stage log",
+    "content_type": 11,
+    "codename": "add_journeystagelog"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 42,
+  "fields": {
+    "name": "Can change journey stage log",
+    "content_type": 11,
+    "codename": "change_journeystagelog"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 43,
+  "fields": {
+    "name": "Can delete journey stage log",
+    "content_type": 11,
+    "codename": "delete_journeystagelog"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 44,
+  "fields": {
+    "name": "Can view journey stage log",
+    "content_type": 11,
+    "codename": "view_journeystagelog"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 45,
+  "fields": {
+    "name": "Can add insurer",
+    "content_type": 12,
+    "codename": "add_insurer"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 46,
+  "fields": {
+    "name": "Can change insurer",
+    "content_type": 12,
+    "codename": "change_insurer"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 47,
+  "fields": {
+    "name": "Can delete insurer",
+    "content_type": 12,
+    "codename": "delete_insurer"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 48,
+  "fields": {
+    "name": "Can view insurer",
+    "content_type": 12,
+    "codename": "view_insurer"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 49,
+  "fields": {
+    "name": "Can add policy plan",
+    "content_type": 13,
+    "codename": "add_policyplan"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 50,
+  "fields": {
+    "name": "Can change policy plan",
+    "content_type": 13,
+    "codename": "change_policyplan"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 51,
+  "fields": {
+    "name": "Can delete policy plan",
+    "content_type": 13,
+    "codename": "delete_policyplan"
+  }
+},
+{
+  "model": "auth.permission",
+  "pk": 52,
+  "fields": {
+    "name": "Can view policy plan",
+    "content_type": 13,
+    "codename": "view_policyplan"
+  }
+},
+{
+  "model": "contenttypes.contenttype",
+  "pk": 1,
+  "fields": {
+    "app_label": "admin",
+    "model": "logentry"
+  }
+},
+{
+  "model": "contenttypes.contenttype",
+  "pk": 2,
+  "fields": {
+    "app_label": "auth",
+    "model": "group"
+  }
+},
+{
+  "model": "contenttypes.contenttype",
+  "pk": 3,
+  "fields": {
+    "app_label": "auth",
+    "model": "permission"
+  }
+},
+{
+  "model": "contenttypes.contenttype",
+  "pk": 4,
+  "fields": {
+    "app_label": "contenttypes",
+    "model": "contenttype"
+  }
+},
+{
+  "model": "contenttypes.contenttype",
+  "pk": 5,
+  "fields": {
+    "app_label": "sessions",
+    "model": "session"
+  }
+},
+{
+  "model": "contenttypes.contenttype",
+  "pk": 6,
+  "fields": {
+    "app_label": "users",
+    "model": "user"
+  }
+},
+{
+  "model": "contenttypes.contenttype",
+  "pk": 7,
+  "fields": {
+    "app_label": "insurance",
+    "model": "policy"
+  }
+},
+{
+  "model": "contenttypes.contenttype",
+  "pk": 8,
+  "fields": {
+    "app_label": "hospitals",
+    "model": "hospital"
+  }
+},
+{
+  "model": "contenttypes.contenttype",
+  "pk": 9,
+  "fields": {
+    "app_label": "hospitals",
+    "model": "roomtype"
+  }
+},
+{
+  "model": "contenttypes.contenttype",
+  "pk": 10,
+  "fields": {
+    "app_label": "journey",
+    "model": "journey"
+  }
+},
+{
+  "model": "contenttypes.contenttype",
+  "pk": 11,
+  "fields": {
+    "app_label": "journey",
+    "model": "journeystagelog"
+  }
+},
+{
+  "model": "contenttypes.contenttype",
+  "pk": 12,
+  "fields": {
+    "app_label": "insurance",
+    "model": "insurer"
+  }
+},
+{
+  "model": "contenttypes.contenttype",
+  "pk": 13,
+  "fields": {
+    "app_label": "insurance",
+    "model": "policyplan"
+  }
+},
+{
+  "model": "sessions.session",
+  "pk": "87402syz5x5kniw5mrd9p1a2n257bqd2",
+  "fields": {
+    "session_data": ".eJxVjEEOwiAQAP-yZ0OgZYHt0btvIMBSqRpISnsy_t006UGvM5N5gw_7Vvze8-oXhglGuPyyGNIz10PwI9R7E6nVbV2iOBJx2i5ujfPrerZ_gxJ6gQmIFBlUiLNDaaW1NlpySdPgZjajy1prPeqokpOsbDAoOakBJTMSuQCfL5qJNkg:1xUjk4:pz5qFCJq7g3hcuIadRZMDv-WCy2jXc_PEIGJTY4d9M4",
+    "expire_date": "2026-12-05T11:58:52.142Z"
+  }
+},
+{
+  "model": "sessions.session",
+  "pk": "kuxsnxdkl5m2af0f6xjsqzfyywstj84w",
+  "fields": {
+    "session_data": ".eJxVjDkOwjAQAP-yNbJ8bGKTkj5viNbrNQ4gW8pRIf6OIqWAdmY0b5ho38q0r7JMc4IBDFx-WSR-Sj1EelC9N8Wtbssc1ZGo065qbElet7P9GxRaCwyA4jOSd5k1XS1G5K7LbNF4sYwhaw7B66AxpYyWEaV3HqlPNhon5ODzBeSbN8s:1x7w7S:on6qOZX9Urd8kdsWF5-pEhoLFtOWT8-22ZlFdC0cH4g",
+    "expire_date": "2026-10-03T14:32:46.084Z"
+  }
+},
+{
+  "model": "sessions.session",
+  "pk": "tujwycpdd0ni46eujo8r89z6zvvnulca",
+  "fields": {
+    "session_data": ".eJxVjDkOwjAQAP-yNbJ8bGKTkj5viNbrNQ4gW8pRIf6OIqWAdmY0b5ho38q0r7JMc4IBDFx-WSR-Sj1EelC9N8Wtbssc1ZGo065qbElet7P9GxRaCwyA4jOSd5k1XS1G5K7LbNF4sYwhaw7B66AxpYyWEaV3HqlPNhon5ODzBeSbN8s:1xDFU6:pr4uuCco1-gNr5_4v8q9ibpVStJxuJAiyHEZNY4_rDo",
+    "expire_date": "2026-10-18T06:14:06.303Z"
+  }
+},
+{
+  "model": "sessions.session",
+  "pk": "zaagxsa9zkb08x7jlbqus079ygujyw2u",
+  "fields": {
+    "session_data": ".eJxVjEEOwiAQAP-yZ0OgZYHt0btvIMBSqRpISnsy_t006UGvM5N5gw_7Vvze8-oXhglGuPyyGNIz10PwI9R7E6nVbV2iOBJx2i5ujfPrerZ_gxJ6gQmIFBlUiLNDaaW1NlpySdPgZjajy1prPeqokpOsbDAoOakBJTMSuQCfL5qJNkg:1xUkJo:cVXq64jF-IqGq1tbJUNoC9pRV_rn4bPwENI-aCZ568M",
+    "expire_date": "2026-12-05T12:35:48.438Z"
+  }
+},
+{
+  "model": "users.user",
+  "pk": 1,
+  "fields": {
+    "password": "Nitish_135",
+    "last_login": "2026-11-21T11:50:33Z",
+    "is_superuser": true,
+    "username": "Nitish",
+    "first_name": "",
+    "last_name": "",
+    "email": "girinitishkumar11@gmail.com",
+    "is_staff": true,
+    "is_active": true,
+    "date_joined": "2026-09-18T19:08:44Z",
+    "role": "patient",
+    "phone_number": "",
+    "date_of_birth": null,
+    "groups": [],
+    "user_permissions": [],
+    "managed_patients": []
+  }
+},
+{
+  "model": "users.user",
+  "pk": 2,
+  "fields": {
+    "password": "pbkdf2_sha256$1500000$4HANgnb5j102UXB5icogKO$YcXSHE94IepwlskzZ7ZbaOVaSTvUzwE6OLz81doVFnQ=",
+    "last_login": null,
+    "is_superuser": false,
+    "username": "testpatient",
+    "first_name": "",
+    "last_name": "",
+    "email": "test@example.com",
+    "is_staff": false,
+    "is_active": true,
+    "date_joined": "2026-09-22T04:03:31.829Z",
+    "role": "patient",
+    "phone_number": "9999999999",
+    "date_of_birth": null,
+    "groups": [],
+    "user_permissions": [],
+    "managed_patients": []
+  }
+},
+{
+  "model": "users.user",
+  "pk": 3,
+  "fields": {
+    "password": "pbkdf2_sha256$1500000$n9FQsrxy5DCCzdxMlcEaMA$8AI6KuIskQl5HL7IpoLv+7lkUXMlRHWAwy8SS+QQfIw=",
+    "last_login": "2026-11-21T12:35:48.432Z",
+    "is_superuser": true,
+    "username": "nitish",
+    "first_name": "",
+    "last_name": "",
+    "email": "girinitishkumar11@gmail.com",
+    "is_staff": true,
+    "is_active": true,
+    "date_joined": "2026-11-21T11:57:52.115Z",
+    "role": "patient",
+    "phone_number": "",
+    "date_of_birth": null,
+    "groups": [],
+    "user_permissions": [],
+    "managed_patients": []
+  }
+},
+{
+  "model": "insurance.insurer",
+  "pk": 2,
+  "fields": {
+    "name": "Star Health",
+    "insurer_type": "private",
+    "is_active": true
+  }
+},
+{
+  "model": "insurance.insurer",
+  "pk": 3,
+  "fields": {
+    "name": "HDFC Ergo",
+    "insurer_type": "private",
+    "is_active": true
+  }
+},
+{
+  "model": "insurance.insurer",
+  "pk": 4,
+  "fields": {
+    "name": "PM-JAY",
+    "insurer_type": "government",
+    "is_active": true
+  }
+},
+{
+  "model": "insurance.policyplan",
+  "pk": 1,
+  "fields": {
+    "insurer": 2,
+    "name": "Star Comprehensive 5L",
+    "scheme_type": "private",
+    "sum_insured": "500000.00",
+    "room_eligibility": {
+      "category": "semi_private",
+      "cap_per_day": 3000,
+      "icu_covered": true,
+      "icu_cap_per_day": 8000
+    },
+    "covered_procedures": [
+      "cardiac_surgery",
+      "appendectomy"
+    ],
+    "exclusions": [
+      "cosmetic_procedures",
+      "dental"
+    ],
+    "co_pay_percent": "10.00",
+    "is_active": true
+  }
+},
+{
+  "model": "insurance.policyplan",
+  "pk": 2,
+  "fields": {
+    "insurer": 2,
+    "name": "Star Premium 10L",
+    "scheme_type": "private",
+    "sum_insured": "1000000.00",
+    "room_eligibility": {
+      "category": "private",
+      "cap_per_day": 6000,
+      "icu_covered": true,
+      "icu_cap_per_day": 15000
+    },
+    "covered_procedures": [
+      "cardiac_surgery",
+      "appendectomy",
+      "knee_replacement"
+    ],
+    "exclusions": [
+      "cosmetic_procedures"
+    ],
+    "co_pay_percent": "0.00",
+    "is_active": true
+  }
+},
+{
+  "model": "insurance.policyplan",
+  "pk": 3,
+  "fields": {
+    "insurer": 3,
+    "name": "HDFC Optima Secure",
+    "scheme_type": "private",
+    "sum_insured": "750000.00",
+    "room_eligibility": {
+      "category": "private",
+      "cap_per_day": 5500,
+      "icu_covered": true,
+      "icu_cap_per_day": 9500
+    },
+    "covered_procedures": [
+      "knee_replacement",
+      "cataract_surgery"
+    ],
+    "exclusions": [
+      "maternity",
+      "cosmetic_procedures"
+    ],
+    "co_pay_percent": "5.00",
+    "is_active": true
+  }
+},
+{
+  "model": "insurance.policyplan",
+  "pk": 4,
+  "fields": {
+    "insurer": 4,
+    "name": "Ayushman Bharat Basic",
+    "scheme_type": "PM-JAY",
+    "sum_insured": "500000.00",
+    "room_eligibility": {
+      "category": "general_ward",
+      "cap_per_day": 1500,
+      "icu_covered": true,
+      "icu_cap_per_day": 5000
+    },
+    "covered_procedures": [
+      "cardiac_surgery",
+      "appendectomy",
+      "cataract_surgery",
+      "knee_replacement"
+    ],
+    "exclusions": [
+      "cosmetic_procedures"
+    ],
+    "co_pay_percent": "0.00",
+    "is_active": true
+  }
+},
+{
+  "model": "insurance.policy",
+  "pk": 1,
+  "fields": {
+    "insurer": "HDFC Ergo",
+    "scheme_type": "private",
+    "sum_insured": "1000000.00",
+    "room_eligibility": {
+      "category": "private",
+      "cap_per_day": 6000
+    },
+    "covered_procedures": [
+      "knee_replacement",
+      "cataract_surgery"
+    ],
+    "exclusions": [
+      "maternity",
+      "cosmetic_procedures"
+    ],
+    "co_pay_percent": "0.00",
+    "owner": 1,
+    "created_at": "2026-09-18T19:14:42.840Z",
+    "plan": null
+  }
+},
+{
+  "model": "insurance.policy",
+  "pk": 2,
+  "fields": {
+    "insurer": "Star Health",
+    "scheme_type": "private",
+    "sum_insured": "500000.00",
+    "room_eligibility": {
+      "category": "semi_private",
+      "cap_per_day": 3000,
+      "icu_covered": true,
+      "icu_cap_per_day": 8000
+    },
+    "covered_procedures": [
+      "cardiac_surgery",
+      "appendectomy"
+    ],
+    "exclusions": [
+      "cosmetic_procedures",
+      "dental"
+    ],
+    "co_pay_percent": "10.00",
+    "owner": 1,
+    "created_at": "2026-09-18T19:20:24.340Z",
+    "plan": null
+  }
+},
+{
+  "model": "insurance.policy",
+  "pk": 3,
+  "fields": {
+    "insurer": "Star Health",
+    "scheme_type": "private",
+    "sum_insured": "500000.00",
+    "room_eligibility": {
+      "category": "semi_private",
+      "cap_per_day": 3000,
+      "icu_covered": true,
+      "icu_cap_per_day": 8000
+    },
+    "covered_procedures": [
+      "cardiac_surgery",
+      "appendectomy"
+    ],
+    "exclusions": [
+      "cosmetic_procedures",
+      "dental"
+    ],
+    "co_pay_percent": "10.00",
+    "owner": 1,
+    "created_at": "2026-10-04T06:38:30.340Z",
+    "plan": 1
+  }
+},
+{
+  "model": "insurance.policy",
+  "pk": 4,
+  "fields": {
+    "insurer": "Star Health",
+    "scheme_type": "private",
+    "sum_insured": "500000.00",
+    "room_eligibility": {
+      "category": "semi_private",
+      "cap_per_day": 3000,
+      "icu_covered": true,
+      "icu_cap_per_day": 8000
+    },
+    "covered_procedures": [
+      "cardiac_surgery",
+      "appendectomy"
+    ],
+    "exclusions": [
+      "cosmetic_procedures",
+      "dental"
+    ],
+    "co_pay_percent": "10.00",
+    "owner": 1,
+    "created_at": "2026-10-04T06:41:47.474Z",
+    "plan": 1
+  }
+},
+{
+  "model": "insurance.policy",
+  "pk": 5,
+  "fields": {
+    "insurer": "Star Health",
+    "scheme_type": "private",
+    "sum_insured": "500000.00",
+    "room_eligibility": {
+      "category": "semi_private",
+      "cap_per_day": 3000,
+      "icu_covered": true,
+      "icu_cap_per_day": 8000
+    },
+    "covered_procedures": [
+      "cardiac_surgery",
+      "appendectomy"
+    ],
+    "exclusions": [
+      "cosmetic_procedures",
+      "dental"
+    ],
+    "co_pay_percent": "10.00",
+    "owner": 1,
+    "created_at": "2026-10-04T06:44:42.687Z",
+    "plan": 1
+  }
+},
+{
+  "model": "insurance.policy",
+  "pk": 6,
+  "fields": {
+    "insurer": "Star Health",
+    "scheme_type": "private",
+    "sum_insured": "500000.00",
+    "room_eligibility": {
+      "category": "semi_private",
+      "cap_per_day": 3000,
+      "icu_covered": true,
+      "icu_cap_per_day": 8000
+    },
+    "covered_procedures": [
+      "cardiac_surgery",
+      "appendectomy"
+    ],
+    "exclusions": [
+      "cosmetic_procedures",
+      "dental"
+    ],
+    "co_pay_percent": "10.00",
+    "owner": 1,
+    "created_at": "2026-10-04T06:46:21.670Z",
+    "plan": 1
+  }
+},
+{
+  "model": "insurance.policy",
+  "pk": 7,
+  "fields": {
+    "insurer": "Star Health",
+    "scheme_type": "private",
+    "sum_insured": "1000000.00",
+    "room_eligibility": {
+      "category": "private",
+      "cap_per_day": 6000,
+      "icu_covered": true,
+      "icu_cap_per_day": 15000
+    },
+    "covered_procedures": [
+      "cardiac_surgery",
+      "appendectomy",
+      "knee_replacement"
+    ],
+    "exclusions": [
+      "cosmetic_procedures"
+    ],
+    "co_pay_percent": "0.00",
+    "owner": 1,
+    "created_at": "2026-10-04T06:50:49.153Z",
+    "plan": 2
+  }
+},
+{
+  "model": "hospitals.hospital",
+  "pk": 1,
+  "fields": {
+    "name": "Fortis Hospital",
+    "city": "Mumbai",
+    "latitude": 19.076,
+    "longitude": 72.8777,
+    "specialties": [
+      "orthopedics",
+      "ophthalmology",
+      "cardiology"
+    ],
+    "empanelled_schemes": [
+      "ESI"
+    ],
+    "network_insurers": [
+      "HDFC Ergo",
+      "ICICI Lombard"
+    ],
+    "ownership_type": "private"
+  }
+},
+{
+  "model": "hospitals.hospital",
+  "pk": 2,
+  "fields": {
+    "name": "Apollo Hospitals",
+    "city": "Bangalore",
+    "latitude": 12.9716,
+    "longitude": 77.5946,
+    "specialties": [
+      "cardiology",
+      "general_surgery",
+      "orthopedics"
+    ],
+    "empanelled_schemes": [
+      "PM-JAY",
+      "ESI"
+    ],
+    "network_insurers": [
+      "Star Health",
+      "HDFC Ergo"
+    ],
+    "ownership_type": "private"
+  }
+},
+{
+  "model": "hospitals.roomtype",
+  "pk": 1,
+  "fields": {
+    "hospital": 1,
+    "category": "private",
+    "indicative_cost_per_day": "5500.00"
+  }
+},
+{
+  "model": "hospitals.roomtype",
+  "pk": 2,
+  "fields": {
+    "hospital": 2,
+    "category": "semi_private",
+    "indicative_cost_per_day": "2800.00"
+  }
+},
+{
+  "model": "hospitals.roomtype",
+  "pk": 3,
+  "fields": {
+    "hospital": 2,
+    "category": "general_ward",
+    "indicative_cost_per_day": "1200.00"
+  }
+},
+{
+  "model": "hospitals.roomtype",
+  "pk": 4,
+  "fields": {
+    "hospital": 2,
+    "category": "private",
+    "indicative_cost_per_day": "5500.00"
+  }
+},
+{
+  "model": "hospitals.roomtype",
+  "pk": 5,
+  "fields": {
+    "hospital": 2,
+    "category": "icu",
+    "indicative_cost_per_day": "9500.00"
+  }
+},
+{
+  "model": "journey.journey",
+  "pk": 1,
+  "fields": {
+    "patient": 1,
+    "active_policy": null,
+    "current_stage": "admission",
+    "created_at": "2026-09-26T19:16:33.255Z"
+  }
+},
+{
+  "model": "journey.journey",
+  "pk": 2,
+  "fields": {
+    "patient": 1,
+    "active_policy": 1,
+    "current_stage": "admission",
+    "created_at": "2026-09-26T19:17:17.406Z"
+  }
+},
+{
+  "model": "journey.journey",
+  "pk": 3,
+  "fields": {
+    "patient": 1,
+    "active_policy": 1,
+    "current_stage": "investigation",
+    "created_at": "2026-09-26T19:17:21.135Z"
+  }
+},
+{
+  "model": "journey.journeystagelog",
+  "pk": 1,
+  "fields": {
+    "journey": 3,
+    "stage": "investigation",
+    "timestamp": "2026-09-26T19:17:51.004Z"
+  }
+}
+]
