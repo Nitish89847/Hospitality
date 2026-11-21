@@ -1,0 +1,226 @@
+[
+{
+  "model": "insurance.insurer",
+  "pk": 2,
+  "fields": {
+    "name": "Star Health",
+    "insurer_type": "private",
+    "is_active": true
+  }
+},
+{
+  "model": "insurance.insurer",
+  "pk": 3,
+  "fields": {
+    "name": "HDFC Ergo",
+    "insurer_type": "private",
+    "is_active": true
+  }
+},
+{
+  "model": "insurance.insurer",
+  "pk": 4,
+  "fields": {
+    "name": "PM-JAY",
+    "insurer_type": "government",
+    "is_active": true
+  }
+},
+{
+  "model": "insurance.policyplan",
+  "pk": 1,
+  "fields": {
+    "insurer": 2,
+    "name": "Star Comprehensive 5L",
+    "scheme_type": "private",
+    "sum_insured": "500000.00",
+    "room_eligibility": {
+      "category": "semi_private",
+      "cap_per_day": 3000,
+      "icu_covered": true,
+      "icu_cap_per_day": 8000
+    },
+    "covered_procedures": [
+      "cardiac_surgery",
+      "appendectomy"
+    ],
+    "exclusions": [
+      "cosmetic_procedures",
+      "dental"
+    ],
+    "co_pay_percent": "10.00",
+    "is_active": true
+  }
+},
+{
+  "model": "insurance.policyplan",
+  "pk": 2,
+  "fields": {
+    "insurer": 2,
+    "name": "Star Premium 10L",
+    "scheme_type": "private",
+    "sum_insured": "1000000.00",
+    "room_eligibility": {
+      "category": "private",
+      "cap_per_day": 6000,
+      "icu_covered": true,
+      "icu_cap_per_day": 15000
+    },
+    "covered_procedures": [
+      "cardiac_surgery",
+      "appendectomy",
+      "knee_replacement"
+    ],
+    "exclusions": [
+      "cosmetic_procedures"
+    ],
+    "co_pay_percent": "0.00",
+    "is_active": true
+  }
+},
+{
+  "model": "insurance.policyplan",
+  "pk": 3,
+  "fields": {
+    "insurer": 3,
+    "name": "HDFC Optima Secure",
+    "scheme_type": "private",
+    "sum_insured": "750000.00",
+    "room_eligibility": {
+      "category": "private",
+      "cap_per_day": 5500,
+      "icu_covered": true,
+      "icu_cap_per_day": 9500
+    },
+    "covered_procedures": [
+      "knee_replacement",
+      "cataract_surgery"
+    ],
+    "exclusions": [
+      "maternity",
+      "cosmetic_procedures"
+    ],
+    "co_pay_percent": "5.00",
+    "is_active": true
+  }
+},
+{
+  "model": "insurance.policyplan",
+  "pk": 4,
+  "fields": {
+    "insurer": 4,
+    "name": "Ayushman Bharat Basic",
+    "scheme_type": "PM-JAY",
+    "sum_insured": "500000.00",
+    "room_eligibility": {
+      "category": "general_ward",
+      "cap_per_day": 1500,
+      "icu_covered": true,
+      "icu_cap_per_day": 5000
+    },
+    "covered_procedures": [
+      "cardiac_surgery",
+      "appendectomy",
+      "cataract_surgery",
+      "knee_replacement"
+    ],
+    "exclusions": [
+      "cosmetic_procedures"
+    ],
+    "co_pay_percent": "0.00",
+    "is_active": true
+  }
+},
+{
+  "model": "hospitals.hospital",
+  "pk": 1,
+  "fields": {
+    "name": "Fortis Hospital",
+    "city": "Mumbai",
+    "latitude": 19.076,
+    "longitude": 72.8777,
+    "specialties": [
+      "orthopedics",
+      "ophthalmology",
+      "cardiology"
+    ],
+    "empanelled_schemes": [
+      "ESI"
+    ],
+    "network_insurers": [
+      "HDFC Ergo",
+      "ICICI Lombard"
+    ],
+    "ownership_type": "private"
+  }
+},
+{
+  "model": "hospitals.hospital",
+  "pk": 2,
+  "fields": {
+    "name": "Apollo Hospitals",
+    "city": "Bangalore",
+    "latitude": 12.9716,
+    "longitude": 77.5946,
+    "specialties": [
+      "cardiology",
+      "general_surgery",
+      "orthopedics"
+    ],
+    "empanelled_schemes": [
+      "PM-JAY",
+      "ESI"
+    ],
+    "network_insurers": [
+      "Star Health",
+      "HDFC Ergo"
+    ],
+    "ownership_type": "private"
+  }
+},
+{
+  "model": "hospitals.roomtype",
+  "pk": 1,
+  "fields": {
+    "hospital": 1,
+    "category": "private",
+    "indicative_cost_per_day": "5500.00"
+  }
+},
+{
+  "model": "hospitals.roomtype",
+  "pk": 2,
+  "fields": {
+    "hospital": 2,
+    "category": "semi_private",
+    "indicative_cost_per_day": "2800.00"
+  }
+},
+{
+  "model": "hospitals.roomtype",
+  "pk": 3,
+  "fields": {
+    "hospital": 2,
+    "category": "general_ward",
+    "indicative_cost_per_day": "1200.00"
+  }
+},
+{
+  "model": "hospitals.roomtype",
+  "pk": 4,
+  "fields": {
+    "hospital": 2,
+    "category": "private",
+    "indicative_cost_per_day": "5500.00"
+  }
+},
+{
+  "model": "hospitals.roomtype",
+  "pk": 5,
+  "fields": {
+    "hospital": 2,
+    "category": "icu",
+    "indicative_cost_per_day": "9500.00"
+  }
+}
+]
