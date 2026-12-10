@@ -1,37 +1,31 @@
 from rest_framework import serializers
-from .models import Policy, Insurer, PolicyPlan
-
-class PolicySerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Policy
-        fields = [
-            "id",
-            "plan",
-            "insurer",
-            "scheme_type",
-            "sum_insured",
-            "room_eligibility",
-            "covered_procedures",
-            "exclusions",
-            "co_pay_percent",
-            "owner",
-            "created_at",
-        ]
-        read_only_fields = ["id", "owner", "created_at"]
-
-class InsurerSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Insurer
-        fields = ["id", "name", "insurer_type"]
+from .models import Insurer, PolicyPlan, Policy
 
 
 class PolicyPlanSerializer(serializers.ModelSerializer):
-    insurer_name = serializers.CharField(source="insurer.name", read_only=True)
-
     class Meta:
         model = PolicyPlan
         fields = [
-            "id", "insurer", "insurer_name", "name", "scheme_type",
-            "sum_insured", "room_eligibility", "covered_procedures",
-            "exclusions", "co_pay_percent",
+            "id", "name", "scheme_type", "sum_insured", "room_eligibility",
+            "covered_procedures", "exclusions", "co_pay_percent",
+        ]
+
+
+class InsurerSerializer(serializers.ModelSerializer):
+    plans = PolicyPlanSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Insurer
+        fields = ["id", "name", "insurer_type", "plans"]
+
+
+class PolicySerializer(serializers.ModelSerializer):
+    plan_name = serializers.CharField(source="plan.name", read_only=True)
+
+    class Meta:
+        model = Policy
+        fields = [
+            "id", "insurer", "plan", "plan_name", "scheme_type", "sum_insured",
+            "room_eligibility", "covered_procedures", "exclusions",
+            "co_pay_percent", "created_at",
         ]

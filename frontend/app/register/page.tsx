@@ -85,7 +85,8 @@ export default function RegisterPage() {
             className="mt-1 w-full border rounded px-3 py-2 text-gray-900"
           >
             <option value="patient">Patient</option>
-            <option value="caregiver">Caregiver</option>
+            <option value="insurance_provider">Insurance Provider</option>
+            <option value="hospital">Hospital</option>
           </select>
         </label>
 

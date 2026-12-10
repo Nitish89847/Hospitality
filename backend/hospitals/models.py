@@ -56,4 +56,4 @@ class RoomType(models.Model):
 		unique_together = ("hospital", "category")
 
 	def __str__(self):
-		return f"{self.hospital.name} - {self.get_category_display()}"										#	general	|	semi-private	|	private
+		return f"{self.hospital.name} - {self.get_category_display()}"
