@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { loginRequest } from "@/lib/api";
 import Link from "next/link";
+import { loginRequest } from "@/lib/api";
 
 export default function LoginPage() {
   const [username, setUsername] = useState("");
@@ -12,17 +12,23 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const router = useRouter();
 
+  // Start every visit to the login page logged out
+  useEffect(() => {
+    sessionStorage.removeItem("access_token");
+    sessionStorage.removeItem("refresh_token");
+  }, []);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
     setLoading(true);
     try {
-      const data = await loginRequest(username, password);
+      const data = await loginRequest(username.trim(), password);
       sessionStorage.setItem("access_token", data.access);
       sessionStorage.setItem("refresh_token", data.refresh);
       router.push("/dashboard");
-    } catch (err) {
-      setError("Login failed. Check your username and password.");
+    } catch (err: any) {
+      setError(err?.message || "Login failed. Check your username and password.");
     } finally {
       setLoading(false);
     }
@@ -34,7 +40,9 @@ export default function LoginPage() {
         onSubmit={handleSubmit}
         className="bg-white p-8 rounded-lg shadow-md w-full max-w-sm"
       >
-        <h1 className="text-2xl font-semibold mb-6 text-center">Hospitality Login</h1>
+        <h1 className="text-2xl font-semibold mb-6 text-center text-gray-900">
+          Hospitality Login
+        </h1>
 
         {error && (
           <p className="text-red-600 text-sm mb-4 text-center">{error}</p>
@@ -46,7 +54,8 @@ export default function LoginPage() {
             type="text"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
-            className="mt-1 w-full border rounded px-3 py-2"
+            className="mt-1 w-full border rounded px-3 py-2 text-gray-900"
+            autoComplete="username"
             required
           />
         </label>
@@ -57,7 +66,8 @@ export default function LoginPage() {
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="mt-1 w-full border rounded px-3 py-2"
+            className="mt-1 w-full border rounded px-3 py-2 text-gray-900"
+            autoComplete="current-password"
             required
           />
         </label>
@@ -69,6 +79,7 @@ export default function LoginPage() {
         >
           {loading ? "Logging in..." : "Log In"}
         </button>
+
         <p className="text-sm text-center mt-4 text-gray-600">
           Don&apos;t have an account?{" "}
           <Link href="/register" className="text-blue-600 hover:underline">
