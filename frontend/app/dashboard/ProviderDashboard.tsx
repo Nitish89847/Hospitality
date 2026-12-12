@@ -25,7 +25,8 @@ const SCHEMES = [
 
 const EMPTY_FORM = {
   name: "", scheme_type: "private", sum_insured: "", annual_premium: "",
-  co_pay_percent: "", room: "", covered: "", excluded: "",
+  co_pay_percent: "", covered: "", excluded: "",
+  room_category: "semi_private", cap_per_day: "", icu_covered: "yes", icu_cap_per_day: "",
 };
 
 const toList = (text: string) => text.split(",").map((item) => item.trim()).filter(Boolean);
@@ -97,7 +98,11 @@ export default function ProviderDashboard() {
       if (res.status === 401) { sessionStorage.clear(); router.replace("/login"); return; }
       if (res.status === 403) { setError("This dashboard is only available to insurance providers."); return; }
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) { setError(data.detail || ""); return; }
+      if (!res.ok) {
+        const msg: string = data.detail || "";
+        setError(msg.includes("No insurer company") ? "" : msg);
+        return;
+      }
       setStats(data);
     } catch {
       setError("Network error. Please try again.");
@@ -138,7 +143,12 @@ export default function ProviderDashboard() {
           sum_insured: form.sum_insured,
           annual_premium: form.annual_premium,
           co_pay_percent: form.co_pay_percent || "0",
-          room_eligibility: { room_type: form.room.trim() },
+          room_eligibility: {
+            category: form.room_category,
+            cap_per_day: Number(form.cap_per_day),
+            icu_covered: form.icu_covered === "yes",
+            icu_cap_per_day: form.icu_covered === "yes" ? Number(form.icu_cap_per_day) : 0,
+          },
           covered_procedures: toList(form.covered),
           exclusions: toList(form.excluded),
         }),
@@ -148,6 +158,7 @@ export default function ProviderDashboard() {
       setShowForm(false);
       setNotice(`${data.name} is now available to patients.`);
       loadPlans();
+      loadStats(period);
     } catch {
       setFormError("Network error. Please try again.");
     } finally {
@@ -270,7 +281,29 @@ export default function ProviderDashboard() {
             {field("sum_insured", "Sum insured (₹)", { type: "number", min: 0, step: "0.01", required: true })}
             {field("annual_premium", "Annual premium (₹)", { type: "number", min: 0, step: "0.01", required: true })}
             {field("co_pay_percent", "Co-pay % (optional)", { type: "number", min: 0, max: 100, step: "0.01" })}
-            {field("room", "Room eligibility", { placeholder: "e.g. Single private room", required: true })}
+
+            <label className="block mb-3">
+              <span className="text-sm font-medium text-gray-700">Room category</span>
+              <select value={form.room_category} onChange={(e) => setForm({ ...form, room_category: e.target.value })}
+                className="mt-1 w-full border rounded px-3 py-2 text-gray-900 bg-white">
+                <option value="general">General ward</option>
+                <option value="semi_private">Semi-private</option>
+                <option value="private">Private</option>
+              </select>
+            </label>
+            {field("cap_per_day", "Room cap per day (₹)", { type: "number", min: 0, required: true })}
+
+            <label className="block mb-3">
+              <span className="text-sm font-medium text-gray-700">ICU covered</span>
+              <select value={form.icu_covered} onChange={(e) => setForm({ ...form, icu_covered: e.target.value })}
+                className="mt-1 w-full border rounded px-3 py-2 text-gray-900 bg-white">
+                <option value="yes">Yes</option>
+                <option value="no">No</option>
+              </select>
+            </label>
+            {form.icu_covered === "yes" &&
+              field("icu_cap_per_day", "ICU cap per day (₹)", { type: "number", min: 0, required: true })}
+
             {field("covered", "Covered procedures (comma separated)")}
             {field("excluded", "Exclusions (comma separated)")}
 

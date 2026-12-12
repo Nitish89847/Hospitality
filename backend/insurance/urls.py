@@ -1,6 +1,4 @@
-from rest_framework.routers import DefaultRouter
-from .views import InsurerViewSet
-from .views import provider_plans, provider_stats, register_policy
+from .views import InsurerViewSet, provider_plans, provider_stats, register_policy
 from django.urls import path
 
 
@@ -9,10 +7,6 @@ insurer_list = InsurerViewSet.as_view({"get": "list"})
 insurer_detail = InsurerViewSet.as_view({"get": "retrieve"})
 insurer_enroll = InsurerViewSet.as_view({"post": "enroll"})
 my_policies = InsurerViewSet.as_view({"get": "my_policies"})
-
-provider_stats = InsurerViewSet.as_view({"get": "provider_stats"})
-provider_plans = InsurerViewSet.as_view({"get": "provider_plans"})
-register_policy = InsurerViewSet.as_view({"post": "register_policy"})
 
 urlpatterns = [
     path("insurers/", insurer_list, name="insurer-list"),
