@@ -20,12 +20,14 @@ class InsurerSerializer(serializers.ModelSerializer):
 
 
 class PolicySerializer(serializers.ModelSerializer):
-    plan_name = serializers.CharField(source="plan.name", read_only=True)
+    insurer_id = serializers.IntegerField(source="plan.insurer_id", read_only=True)
+    insurer_name = serializers.CharField(source="plan.insurer.name", read_only=True)
+    plan = PolicyPlanSerializer(read_only=True)
 
     class Meta:
         model = Policy
         fields = [
-            "id", "insurer", "plan", "plan_name", "scheme_type", "sum_insured",
-            "room_eligibility", "covered_procedures", "exclusions",
-            "co_pay_percent", "created_at",
+            "id", "policy_number", "insurer_id", "insurer_name",
+            "plan", "is_active", "created_at",
         ]
+        read_only_fields = fields

@@ -17,9 +17,9 @@ type Plan = {
   name: string;
   scheme_type: string;
   sum_insured: string;
-  room_eligibility: RoomEligibility;
-  covered_procedures: string[];
-  exclusions: string[];
+  room_eligibility: RoomEligibility | null;
+  covered_procedures: string[] | null;
+  exclusions: string[] | null;
   co_pay_percent: string;
 };
 
@@ -28,6 +28,16 @@ type Insurer = {
   name: string;
   insurer_type: string;
   plans: Plan[];
+};
+
+type MyPolicy = {
+  id: number;
+  policy_number: string;
+  insurer_id: number;
+  insurer_name: string;
+  plan: Plan;
+  is_active: boolean;
+  created_at: string;
 };
 
 type Status = "loading" | "ready" | "forbidden" | "error";
@@ -39,13 +49,25 @@ const SCHEME_LABELS: Record<string, string> = {
   state_scheme: "State Scheme",
 };
 
-function formatINR(value: string | number | undefined) {
+function formatINR(value: string | number | undefined | null) {
   if (value === undefined || value === null) return "-";
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
     maximumFractionDigits: 0,
   }).format(Number(value));
+}
+
+function formatDate(value: string) {
+  return new Date(value).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function pretty(text: string) {
+  return text.replace(/_/g, " ");
 }
 
 function authHeaders(): HeadersInit {
@@ -59,13 +81,36 @@ function authHeaders(): HeadersInit {
 export default function DashboardPage() {
   const router = useRouter();
   const [insurers, setInsurers] = useState<Insurer[]>([]);
+  const [myPolicies, setMyPolicies] = useState<MyPolicy[]>([]);
+  const [policiesError, setPoliciesError] = useState(false);
   const [status, setStatus] = useState<Status>("loading");
   const [search, setSearch] = useState("");
   const [scheme, setScheme] = useState("all");
   const [expandedPlan, setExpandedPlan] = useState<number | null>(null);
-  const [enrolledPlans, setEnrolledPlans] = useState<Set<number>>(new Set());
   const [enrollingId, setEnrollingId] = useState<number | null>(null);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  // Plan ids the patient is already enrolled in
+  const enrolledPlans = useMemo(
+    () => new Set(myPolicies.map((p) => p.plan?.id)),
+    [myPolicies]
+  );
+
+  async function loadMyPolicies() {
+    try {
+      const res = await fetch(`${API_URL}/api/insurance/insurers/my-policies/`, {
+        headers: authHeaders(),
+      });
+      if (res.ok) {
+        setMyPolicies(await res.json());
+        setPoliciesError(false);
+      } else {
+        setPoliciesError(true);
+      }
+    } catch {
+      setPoliciesError(true);
+    }
+  }
 
   useEffect(() => {
     async function load() {
@@ -75,20 +120,30 @@ export default function DashboardPage() {
         return;
       }
       try {
-        const res = await fetch(`${API_URL}/api/insurance/insurers/`, {
-          headers: authHeaders(),
-        });
-        if (res.status === 401) {
+        const [insurersRes, policiesRes] = await Promise.all([
+          fetch(`${API_URL}/api/insurance/insurers/`, { headers: authHeaders() }),
+          fetch(`${API_URL}/api/insurance/insurers/my-policies/`, { headers: authHeaders() }),
+        ]);
+
+        if (insurersRes.status === 401 || policiesRes.status === 401) {
           sessionStorage.clear();
           router.replace("/login");
           return;
         }
-        if (res.status === 403) {
+        if (insurersRes.status === 403) {
           setStatus("forbidden");
           return;
         }
-        if (!res.ok) throw new Error("Failed to load");
-        setInsurers(await res.json());
+        if (!insurersRes.ok) throw new Error("Failed to load insurers");
+
+        setInsurers(await insurersRes.json());
+
+        // my-policies failing should not stop the plans from showing
+        if (policiesRes.ok) {
+          setMyPolicies(await policiesRes.json());
+        } else {
+          setPoliciesError(true);
+        }
         setStatus("ready");
       } catch {
         setStatus("error");
@@ -113,11 +168,10 @@ export default function DashboardPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        setEnrolledPlans((prev) => new Set(prev).add(planId));
+        setMyPolicies((prev) => [data as MyPolicy, ...prev]);
         setMessage({ type: "success", text: "You are now enrolled in this plan." });
       } else if (res.status === 400) {
-        // backend says already enrolled
-        setEnrolledPlans((prev) => new Set(prev).add(planId));
+        await loadMyPolicies();
         setMessage({ type: "error", text: data.detail || "Already enrolled." });
       } else {
         setMessage({ type: "error", text: data.detail || "Enrollment failed." });
@@ -195,16 +249,56 @@ export default function DashboardPage() {
 
   return (
     <main className="min-h-screen bg-gray-50">
-      <header className="bg-white shadow-sm">
-        <div className="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between">
-          <h1 className="text-xl font-semibold text-gray-900">Patient Dashboard</h1>
-          <button onClick={logout} className="text-sm text-gray-600 hover:text-gray-900">
-            Log out
-          </button>
-        </div>
-      </header>
 
       <div className="max-w-5xl mx-auto px-4 py-6">
+        {/* My policies */}
+        <section className="mb-8">
+          <h2 className="text-lg font-medium text-gray-900 mb-3">
+            My policies ({myPolicies.length})
+          </h2>
+          {policiesError && (
+            <p className="mb-3 rounded px-4 py-2 text-sm bg-red-50 text-red-700 border border-red-200">
+              Could not load your enrolled policies. Plans below are still available.
+            </p>
+          )}
+          {myPolicies.length === 0 ? (
+            <p className="text-sm text-gray-600 bg-white rounded-lg shadow-sm p-4">
+              You are not enrolled in any plan yet. Pick one below.
+            </p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {myPolicies.map((pol) => (
+                <div key={pol.id} className="bg-white rounded-lg shadow-sm border p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-semibold text-gray-900">{pol.insurer_name}</p>
+                      <p className="text-sm text-gray-700">{pol.plan?.name}</p>
+                    </div>
+                    <span
+                      className={`text-xs px-2 py-1 rounded ${
+                        pol.is_active
+                          ? "bg-green-50 text-green-700"
+                          : "bg-gray-100 text-gray-600"
+                      }`}
+                    >
+                      {pol.is_active ? "Active" : "Inactive"}
+                    </span>
+                  </div>
+                  <p className="text-sm text-gray-600 mt-2">
+                    {SCHEME_LABELS[pol.plan?.scheme_type] || pol.plan?.scheme_type} · Cover{" "}
+                    {formatINR(pol.plan?.sum_insured)} · Co-pay {Number(pol.plan?.co_pay_percent)}%
+                  </p>
+                  <p className="text-xs text-gray-500 mt-1">
+                    Enrolled {formatDate(pol.created_at)}
+                    {pol.policy_number && ` · Policy no. ${pol.policy_number}`}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Browse plans */}
         <h2 className="text-lg font-medium text-gray-900 mb-1">Insurance plans</h2>
         <p className="text-sm text-gray-600 mb-4">
           Compare plans from different insurers and enroll in the one that fits you.
@@ -262,6 +356,8 @@ export default function DashboardPage() {
                     const open = expandedPlan === plan.id;
                     const enrolled = enrolledPlans.has(plan.id);
                     const room = plan.room_eligibility || {};
+                    const procedures = plan.covered_procedures || [];
+                    const exclusions = plan.exclusions || [];
                     return (
                       <div key={plan.id} className="border rounded-lg">
                         <div className="p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -298,7 +394,7 @@ export default function DashboardPage() {
                             <div>
                               <h4 className="font-medium text-gray-900 mb-1">Room eligibility</h4>
                               <ul className="text-gray-700 space-y-0.5">
-                                {room.category && <li>Category: {room.category.replace("_", " ")}</li>}
+                                {room.category && <li>Category: {pretty(room.category)}</li>}
                                 {room.cap_per_day !== undefined && (
                                   <li>Room cap: {formatINR(room.cap_per_day)}/day</li>
                                 )}
@@ -312,10 +408,10 @@ export default function DashboardPage() {
                             </div>
                             <div>
                               <h4 className="font-medium text-gray-900 mb-1">Covered procedures</h4>
-                              {plan.covered_procedures.length ? (
+                              {procedures.length ? (
                                 <ul className="list-disc list-inside text-gray-700">
-                                  {plan.covered_procedures.map((p) => (
-                                    <li key={p}>{p}</li>
+                                  {procedures.map((p) => (
+                                    <li key={p}>{pretty(p)}</li>
                                   ))}
                                 </ul>
                               ) : (
@@ -324,10 +420,10 @@ export default function DashboardPage() {
                             </div>
                             <div>
                               <h4 className="font-medium text-gray-900 mb-1">Exclusions</h4>
-                              {plan.exclusions.length ? (
+                              {exclusions.length ? (
                                 <ul className="list-disc list-inside text-gray-700">
-                                  {plan.exclusions.map((x) => (
-                                    <li key={x}>{x}</li>
+                                  {exclusions.map((x) => (
+                                    <li key={x}>{pretty(x)}</li>
                                   ))}
                                 </ul>
                               ) : (

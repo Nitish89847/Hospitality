@@ -45,16 +45,28 @@ class PolicyPlan(models.Model):
         return f"{self.insurer.name} - {self.name}"
 
 class Policy(models.Model):
-    insurer	= models.CharField(max_length=255)
-    scheme_type	= models.CharField(max_length=20,choices=SCHEME_CHOICES)
-    sum_insured	= models.DecimalField(max_digits=12,decimal_places=2)
-    room_eligibility = models.JSONField()
-    covered_procedures = models.JSONField(default=list)  #surgery,knee replacement,heart bypass,appendectomy
-    exclusions = models.JSONField(default=list)     #List all that does not covered
-    co_pay_percent = models.DecimalField(max_digits=5,decimal_places=2,	default=0)    #part of bill people have to pay
-    owner = models.ForeignKey("users.User",on_delete=models.CASCADE)   #owner (insurance holder)
-    created_at = models.DateTimeField(auto_now_add=True)
-    plan = models.ForeignKey(
-        "insurance.PolicyPlan", null=True, blank=True,
-        on_delete=models.SET_NULL, related_name="enrollments",
+    """A patient's enrollment in a plan. Terms are read from `plan`."""
+    owner = models.ForeignKey(
+        "users.User",
+        on_delete=models.CASCADE,
+        related_name="policies",
+        limit_choices_to={"role": "patient"},
     )
+    plan = models.ForeignKey(
+        PolicyPlan,
+        on_delete=models.PROTECT,
+        related_name="enrollments",
+    )
+    policy_number = models.CharField(max_length=50, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["owner", "plan"], name="unique_owner_plan"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.owner.username} - {self.plan}"

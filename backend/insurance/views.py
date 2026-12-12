@@ -24,6 +24,7 @@ class InsurerViewSet(viewsets.ReadOnlyModelViewSet):
         "list": ("patient",),
         "retrieve": ("patient",),
         "enroll": ("patient",),
+        "my_policies": ("patient",),
     }
 
     def get_queryset(self):
@@ -60,16 +61,18 @@ class InsurerViewSet(viewsets.ReadOnlyModelViewSet):
                     {"detail": "You are already enrolled in this plan."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-            policy = Policy.objects.create(
-                owner=request.user,
-                plan=plan,
-                insurer=insurer.name,
-                scheme_type=plan.scheme_type,
-                sum_insured=plan.sum_insured,
-                room_eligibility=plan.room_eligibility,
-                covered_procedures=plan.covered_procedures,
-                exclusions=plan.exclusions,
-                co_pay_percent=plan.co_pay_percent,
-            )
+            policy = Policy.objects.create(owner=request.user, plan=plan)
 
         return Response(PolicySerializer(policy).data, status=status.HTTP_201_CREATED)
+
+
+
+    @action(detail=False, methods=["get"], url_path="my-policies")
+    def my_policies(self, request):
+        # Always filtered by the logged-in user; no user id is accepted from the request
+        policies = (
+            Policy.objects.filter(owner=request.user)
+            .select_related("plan__insurer")
+            .order_by("-created_at")
+        )
+        return Response(PolicySerializer(policies, many=True).data)
