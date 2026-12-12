@@ -16,6 +16,7 @@ export default function LoginPage() {
   useEffect(() => {
     sessionStorage.removeItem("access_token");
     sessionStorage.removeItem("refresh_token");
+    sessionStorage.removeItem("role");
   }, []);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -26,6 +27,7 @@ export default function LoginPage() {
       const data = await loginRequest(username.trim(), password);
       sessionStorage.setItem("access_token", data.access);
       sessionStorage.setItem("refresh_token", data.refresh);
+      sessionStorage.setItem("role", data.role);
       router.push("/dashboard");
     } catch (err: any) {
       setError(err?.message || "Login failed. Check your username and password.");

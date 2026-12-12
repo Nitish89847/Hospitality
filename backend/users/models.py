@@ -12,7 +12,7 @@ class User(AbstractUser):
     ]
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default="patient")
     phone_number = models.CharField(max_length=15, blank=True)
-    
+
     enrolled_providers = models.ManyToManyField(
         "self",
         through="Enrollment",

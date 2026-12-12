@@ -151,7 +151,7 @@ export async function loginRequest(username: string, password: string) {
     body: JSON.stringify({ username, password }),
   });
   if (!res.ok) throw new Error(await parseError(res, "Login failed."));
-  return res.json() as Promise<{ access: string; refresh: string }>;
+  return res.json() as Promise<{ access: string; refresh: string; role: string }>;
 }
 
 export async function registerRequest(data: {

@@ -18,6 +18,7 @@ export default function RegisterPage() {
   useEffect(() => {
     sessionStorage.removeItem("access_token");
     sessionStorage.removeItem("refresh_token");
+    sessionStorage.removeItem("role");
   }, []);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -36,6 +37,7 @@ export default function RegisterPage() {
       const loginData = await loginRequest(username.trim(), password);
       sessionStorage.setItem("access_token", loginData.access);
       sessionStorage.setItem("refresh_token", loginData.refresh);
+      sessionStorage.setItem("role", loginData.role);
       router.push("/dashboard");
     } catch (err: any) {
       setError(err?.message || "Registration failed. Try a different username.");

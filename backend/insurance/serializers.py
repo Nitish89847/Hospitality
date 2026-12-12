@@ -1,5 +1,7 @@
 from rest_framework import serializers
 from .models import Insurer, PolicyPlan, Policy
+from django.contrib.auth import get_user_model
+User = get_user_model()
 
 
 class PolicyPlanSerializer(serializers.ModelSerializer):
@@ -31,3 +33,26 @@ class PolicySerializer(serializers.ModelSerializer):
             "plan", "is_active", "created_at",
         ]
         read_only_fields = fields
+
+
+class RegisterPolicySerializer(serializers.Serializer):
+    patient_username = serializers.CharField()
+    plan_id = serializers.IntegerField()
+    premium = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, min_value=0)
+    policy_number = serializers.CharField(required=False, allow_blank=True, max_length=50)
+
+    def validate(self, attrs):
+        insurer = self.context["insurer"]
+        try:
+            patient = User.objects.get(username=attrs["patient_username"].strip(), role="patient")
+        except User.DoesNotExist:
+            raise serializers.ValidationError({"patient_username": "No patient with this username."})
+        try:
+            plan = PolicyPlan.objects.get(pk=attrs["plan_id"], insurer=insurer, is_active=True)
+        except PolicyPlan.DoesNotExist:
+            raise serializers.ValidationError({"plan_id": "Plan not found for your company."})
+        if Policy.objects.filter(owner=patient, plan=plan).exists():
+            raise serializers.ValidationError({"patient_username": "This patient already holds this plan."})
+        attrs["patient"] = patient
+        attrs["plan"] = plan
+        return attrs

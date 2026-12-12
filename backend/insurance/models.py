@@ -22,6 +22,15 @@ class Insurer(models.Model):
     insurer_type = models.CharField(max_length=20, choices=INSURER_TYPE_CHOICES, default="private")
     is_active = models.BooleanField(default=True)
 
+    user = models.OneToOneField(
+        "users.User",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="insurer_profile",
+        limit_choices_to={"role": "insurance_provider"},
+    )
+
     def __str__(self):
         return self.name
 
@@ -31,6 +40,7 @@ class PolicyPlan(models.Model):
     name = models.CharField(max_length=255)
     scheme_type = models.CharField(max_length=20, choices=SCHEME_CHOICES)
     sum_insured = models.DecimalField(max_digits=12, decimal_places=2)
+    annual_premium = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     room_eligibility = models.JSONField()
     # {"category": "semi_private", "cap_per_day": 3000, "icu_covered": true, "icu_cap_per_day": 8000}
     covered_procedures = models.JSONField(default=list)
@@ -45,6 +55,16 @@ class PolicyPlan(models.Model):
         return f"{self.insurer.name} - {self.name}"
 
 class Policy(models.Model):
+
+
+    STATUS_CHOICES = [
+        ("pending", "Pending Underwriting"),
+        ("active", "Active"),
+        ("rejected", "Rejected"),
+        ("cancelled", "Cancelled"),
+    ]
+
+
     """A patient's enrollment in a plan. Terms are read from `plan`."""
     owner = models.ForeignKey(
         "users.User",
@@ -58,6 +78,8 @@ class Policy(models.Model):
         related_name="enrollments",
     )
     policy_number = models.CharField(max_length=50, blank=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="active")
+    premium = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -70,3 +92,20 @@ class Policy(models.Model):
 
     def __str__(self):
         return f"{self.owner.username} - {self.plan}"
+
+
+
+class Claim(models.Model):
+    """A claim made against a policy. Paid claims feed the loss ratio."""
+    STATUS_CHOICES = [
+        ("submitted", "Submitted"),
+        ("paid", "Paid"),
+        ("rejected", "Rejected"),
+    ]
+    policy = models.ForeignKey(Policy, on_delete=models.CASCADE, related_name="claims")
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="submitted")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Claim {self.id} ({self.status})"

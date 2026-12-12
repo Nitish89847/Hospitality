@@ -15,3 +15,11 @@ class HasRole(BasePermission):
         access = getattr(view, "role_access", {})
         allowed = access.get(view.action, access.get("default", ()))
         return user.role in allowed
+
+
+class IsInsuranceProvider(BasePermission):
+    message = "Only insurance providers can access this resource."
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(user and user.is_authenticated and user.role == "insurance_provider")
