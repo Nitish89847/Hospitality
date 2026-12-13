@@ -13,7 +13,10 @@ from rest_framework.decorators import api_view, permission_classes
 from .models import Insurer, PolicyPlan, Policy, Claim
 from .permissions import HasRole, IsInsuranceProvider
 from .serializers import InsurerSerializer, PolicySerializer, RegisterPolicySerializer
-
+from django.db.models import Avg, DurationField, ExpressionWrapper, F, Sum
+from .models import CarePackage, PreAuthorization
+from django.core.exceptions import ValidationError
+from hospitals.models import Hospital
 
 
 #patient API
@@ -232,3 +235,197 @@ def register_policy(request):
         status="active",
     )
     return Response(PolicySerializer(policy).data, status=status.HTTP_201_CREATED)
+
+
+
+class CarePackageSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CarePackage
+        fields = ["id", "name", "specialty", "description", "price", "stay_days", "room_class","inclusions", "is_active", "cashless_enabled", "created_at"]
+        read_only_fields = ["id", "created_at"]
+
+    def validate_price(self, v):
+        if v <= 0:
+            raise serializers.ValidationError("Price must be greater than 0.")
+        return v
+
+
+def pct_change(cur, prev):
+    if not prev:
+        return None
+    return round(float((cur - prev) / prev * 100), 1)
+
+
+class HospitalViewSet(viewsets.ViewSet):
+    permission_classes = [HasRole]
+    role_access = {"default": ("hospital",)}
+
+    def _hospital(self, request):
+        try:
+            hospital, _ = Hospital.objects.get_or_create(
+                user=request.user, defaults={"name": request.user.username}
+            )
+        except ValidationError:
+            hospital = Hospital.objects.get(user=request.user)
+        return hospital
+
+    def _none(self):
+        return Response(
+            {"detail": "No hospital is linked to this account. Ask an admin to link it."},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    def stats(self, request):
+        h = self._hospital(request)
+        if not h:
+            return self._none()
+
+        now = timezone.now()
+        month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        prev_start = (month_start - timedelta(days=1)).replace(day=1)
+        prev_end = prev_start + (now - month_start)  # same elapsed days last month
+
+        pending = h.preauths.filter(status="pending")
+        pending_sum = pending.aggregate(t=Sum("estimated_amount"))["t"] or Decimal("0")
+
+        def approved_total(start, end):
+            qs = h.preauths.filter(status="approved", decided_at__gte=start, decided_at__lt=end)
+            return qs.aggregate(t=Sum("approved_amount"))["t"] or Decimal("0")
+
+        mtd = approved_total(month_start, now)
+        prev = approved_total(prev_start, prev_end)
+
+        decided = h.preauths.filter(status__in=["approved", "rejected"], decided_at__gte=month_start)
+        total_decided = decided.count()
+        clean = decided.filter(status="approved", resubmitted=False).count()
+
+        avg = h.preauths.exclude(decided_at=None).aggregate(
+            a=Avg(ExpressionWrapper(F("decided_at") - F("requested_at"), output_field=DurationField()))
+        )["a"]
+
+        general_total = h.total_beds - h.icu_total
+        general_occ = h.occupied_beds - h.icu_occupied
+        pct = lambda a, b: round(a / b * 100, 1) if b else 0
+
+        return Response({
+            "name": h.name,
+            "accreditations": h.accreditations,
+            "is_verified": h.is_verified,
+            "beds": {
+                "total": h.total_beds, "occupied": h.occupied_beds,
+                "percent": round(h.occupied_beds / h.total_beds * 100) if h.total_beds else 0,
+                "icu_total": h.icu_total, "icu_occupied": h.icu_occupied,
+                "icu_percent": pct(h.icu_occupied, h.icu_total),
+                "general_total": general_total, "general_occupied": general_occ,
+            },
+            "pending_preauths": {
+                "count": pending.count(), "estimated": float(pending_sum),
+                "avg_turnaround_minutes": round(avg.total_seconds() / 60) if avg else None,
+            },
+            "approved_claims_mtd": {
+                "value": float(mtd), "change": pct_change(mtd, prev),
+                "clean_claim_rate": round(clean / total_decided * 100, 1) if total_decided else None,
+            },
+            "packages": {
+                "active": h.packages.filter(is_active=True).count(),
+                "cashless": h.packages.filter(is_active=True, cashless_enabled=True).count(),
+                "networks": len(h.network_insurers or []),
+            },
+        })
+
+    def preauths(self, request):
+        h = self._hospital(request)
+        if not h:
+            return self._none()
+        qs = h.preauths.select_related("policy__owner", "policy__plan__insurer").order_by("-requested_at")
+        st = request.query_params.get("status")
+        if st in ("pending", "approved", "rejected"):
+            qs = qs.filter(status=st)
+        return Response([{
+            "id": p.id, "patient": p.policy.owner.username,
+            "insurer": p.policy.plan.insurer.name, "plan": p.policy.plan.name,
+            "procedure": p.procedure, "estimated_amount": float(p.estimated_amount),
+            "approved_amount": float(p.approved_amount) if p.approved_amount is not None else None,
+            "status": p.status, "requested_at": p.requested_at,
+        } for p in qs[:50]])
+
+    def decide(self, request, pk=None):
+        h = self._hospital(request)
+        if not h:
+            return self._none()
+        try:
+            p = h.preauths.get(pk=pk)
+        except PreAuthorization.DoesNotExist:
+            return Response({"detail": "Pre-authorization not found."}, status=404)
+        if p.status != "pending":
+            return Response({"detail": "This case has already been decided."}, status=400)
+
+        decision = request.data.get("decision")
+        if decision not in ("approve", "reject"):
+            return Response({"detail": "decision must be approve or reject."}, status=400)
+
+        if decision == "approve":
+            try:
+                amount = Decimal(str(request.data.get("approved_amount", p.estimated_amount)))
+            except Exception:
+                return Response({"detail": "Invalid approved_amount."}, status=400)
+            if amount <= 0:
+                return Response({"detail": "approved_amount must be greater than 0."}, status=400)
+            p.approved_amount = amount
+            p.status = "approved"
+        else:
+            p.status = "rejected"
+        p.decided_at = timezone.now()
+        p.save()
+        return Response({"id": p.id, "status": p.status})
+
+    def packages(self, request):
+        h = self._hospital(request)
+        if not h:
+            return self._none()
+        if request.method == "POST":
+            s = CarePackageSerializer(data=request.data)
+            s.is_valid(raise_exception=True)
+            s.save(hospital=h)
+            return Response(s.data, status=status.HTTP_201_CREATED)
+        return Response(CarePackageSerializer(h.packages.order_by("-created_at"), many=True).data)
+
+    def toggle_package(self, request, pk=None):
+        h = self._hospital(request)
+        if not h:
+            return self._none()
+        try:
+            pkg = h.packages.get(pk=pk)
+        except CarePackage.DoesNotExist:
+            return Response({"detail": "Package not found."}, status=404)
+        field = request.data.get("field")
+        if field not in ("is_active", "cashless_enabled"):
+            return Response({"detail": "field must be is_active or cashless_enabled."}, status=400)
+        setattr(pkg, field, not getattr(pkg, field))
+        pkg.save(update_fields=[field])
+        return Response(CarePackageSerializer(pkg).data)
+
+
+    def update_beds(self, request):
+        h = self._hospital(request)
+        if not h:
+            return self._none()
+        try:
+            total = int(request.data.get("total_beds", h.total_beds))
+            icu_total = int(request.data.get("icu_total", h.icu_total))
+            occ = int(request.data.get("occupied_beds", h.occupied_beds))
+            icu = int(request.data.get("icu_occupied", h.icu_occupied))
+        except (TypeError, ValueError):
+            return Response({"detail": "Bed counts must be whole numbers."}, status=400)
+
+        if min(total, icu_total, occ, icu) < 0:
+            return Response({"detail": "Bed counts cannot be negative."}, status=400)
+        if icu_total > total or occ > total or icu > icu_total or icu > occ or occ - icu > total - icu_total:
+            return Response(
+                {"detail": "Check the numbers: occupied beds cannot exceed the available ICU or general beds."},
+                status=400,
+            )
+
+        data = {"total_beds": total, "icu_total": icu_total, "occupied_beds": occ, "icu_occupied": icu}
+        Hospital.objects.filter(pk=h.pk).update(**data)
+        return Response(data)

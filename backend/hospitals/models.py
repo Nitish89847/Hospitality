@@ -10,19 +10,31 @@ class Hospital(models.Model):
         ("trust", "Trust/Charitable"),
     ]
 	name = models.CharField(max_length=255)
-	city = models.CharField(max_length=100)
+	city = models.CharField(max_length=100, blank=True)
 	latitude = models.FloatField(null=True,	blank=True)
 	longitude = models.FloatField(null=True, blank=True)
-	specialties	= models.JSONField(default=list)          #cardiology neurology orthopedics pediatrics obstetrics gynecology oncology ophthalmology dermatology psychiatry ENT gastroenterology nephrology pulmonology rheumatology endocrinology urology
+	specialties = models.JSONField(default=list, blank=True)          #cardiology neurology orthopedics pediatrics obstetrics gynecology oncology ophthalmology dermatology psychiatry ENT gastroenterology nephrology pulmonology rheumatology endocrinology urology
 	empanelled_schemes = models.JSONField(default=list, blank=True)			#	["PMJAY",	"ESI"]
 	network_insurers = models.JSONField(default=list, blank=True)					#	insurer	names	this	hospital	accepts
 	ownership_type = models.CharField(
         max_length=20, choices=OWNERSHIP_CHOICES, default="private"
     )
 
+	# --- hospital dashboard ---
+	user = models.OneToOneField(
+		"users.User", null=True, blank=True, on_delete=models.SET_NULL,
+		related_name="hospital_profile", limit_choices_to={"role": "hospital"},
+	)
+	accreditations = models.CharField(max_length=255, blank=True)  # e.g. "NABH & JCI Accredited"
+	is_verified = models.BooleanField(default=False)
+	total_beds = models.PositiveIntegerField(default=0)
+	occupied_beds = models.PositiveIntegerField(default=0)  # includes ICU
+	icu_total = models.PositiveIntegerField(default=0)
+	icu_occupied = models.PositiveIntegerField(default=0)
+
 
 	def clean(self):
-		if not self.empanelled_schemes and not self.network_insurers:
+		if self.is_verified and not self.empanelled_schemes and not self.network_insurers:
 			raise ValidationError(
 				"A hospital must have at least one empanelled scheme or one network insurer."
 			)

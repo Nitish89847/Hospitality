@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import PatientDashboard from "./PatientDashboard";
 import ProviderDashboard from "./ProviderDashboard";
+import HospitalDashboard from "./HospitalDashboard";
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -29,5 +30,6 @@ export default function DashboardPage() {
   }
 
   if (role === "insurance_provider") return <ProviderDashboard />;
+  if (role === "hospital") return <HospitalDashboard />;
   return <PatientDashboard />; // patients; other roles see "Patients only"
 }
