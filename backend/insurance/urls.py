@@ -1,6 +1,7 @@
-from .views import InsurerViewSet, provider_plans, provider_stats, register_policy
+from .views import InsurerViewSet, provider_claim_pay, provider_plans, provider_stats, register_policy
 from django.urls import path
 from .views import HospitalViewSet
+from .views import provider_claims, provider_claim_decide
 
 
 
@@ -18,6 +19,9 @@ h_packages = HospitalViewSet.as_view({"get": "packages", "post": "packages"})
 h_toggle = HospitalViewSet.as_view({"post": "toggle_package"})
 h_beds = HospitalViewSet.as_view({"post": "update_beds"})
 
+patient_claims = InsurerViewSet.as_view({"get": "claims", "post": "claims"})
+claim_hospitals = InsurerViewSet.as_view({"get": "claim_hospitals"})
+
 urlpatterns = [
     path("insurers/", insurer_list, name="insurer-list"),
     path("insurers/my-policies/", my_policies, name="my-policies"),
@@ -34,4 +38,10 @@ urlpatterns = [
     path("hospital/packages/", h_packages, name="hospital-packages"),
     path("hospital/packages/<int:pk>/toggle/", h_toggle, name="hospital-toggle"),
     path("hospital/beds/", h_beds, name="hospital-beds"),
+
+    path("insurers/claims/", patient_claims, name="patient-claims"),
+    path("insurers/claim-hospitals/", claim_hospitals, name="claim-hospitals"),
+    path("provider/claims/", provider_claims, name="provider-claims"),
+    path("provider/claims/<int:pk>/decide/", provider_claim_decide, name="provider-claim-decide"),
+    path("provider/claims/<int:pk>/pay/", provider_claim_pay, name="provider-claim-pay"),
 ]

@@ -128,7 +128,9 @@ class CarePackage(models.Model):
 
 
 class PreAuthorization(models.Model):
-    STATUS_CHOICES = [("pending", "Pending"), ("approved", "Approved"), ("rejected", "Rejected")]
+    STATUS_CHOICES = [("not_sent", "Not sent"), ("pending", "Pending"), ("approved", "Approved"), ("rejected", "Rejected")]
+    PAYMENT_CHOICES = [("unpaid", "Unpaid"),("processing", "Processing"),("paid", "Paid"),]
+
     hospital = models.ForeignKey("hospitals.Hospital", on_delete=models.CASCADE, related_name="preauths")
     policy = models.ForeignKey(Policy, on_delete=models.CASCADE, related_name="preauths")
     procedure = models.CharField(max_length=255)
@@ -139,5 +141,22 @@ class PreAuthorization(models.Model):
     requested_at = models.DateTimeField(auto_now_add=True)
     decided_at = models.DateTimeField(null=True, blank=True)
 
-    def __str__(self):
-        return f"{self.procedure} ({self.status})"
+    description = models.TextField(blank=True)
+    hospital_note = models.CharField(max_length=255, blank=True)
+    insurer_status = models.CharField(max_length=20,choices=STATUS_CHOICES,default="not_sent")
+    insurer_note = models.CharField(max_length=255, blank=True)
+    insurer_decided_at = models.DateTimeField(null=True,blank=True,)
+    payment_status = models.CharField(max_length=20,choices=PAYMENT_CHOICES,default="unpaid",)
+    payment_reference = models.CharField(max_length=100,blank=True,)
+    paid_at = models.DateTimeField(null=True,blank=True,)
+
+
+class ClaimDocument(models.Model):
+    DOC_TYPES = [
+        ("bill", "Hospital bill"), ("discharge", "Discharge summary"),
+        ("reports", "Prescription / reports"), ("id", "ID proof"), ("other", "Other"),
+    ]
+    preauth = models.ForeignKey(PreAuthorization, on_delete=models.CASCADE, related_name="documents")
+    doc_type = models.CharField(max_length=20, choices=DOC_TYPES, default="other")
+    file = models.FileField(upload_to="claims/%Y/%m/")
+    uploaded_at = models.DateTimeField(auto_now_add=True)

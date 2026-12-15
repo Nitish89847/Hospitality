@@ -1,4 +1,4 @@
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Prefetch
 from rest_framework import serializers, viewsets, status
 from rest_framework.decorators import action
@@ -12,11 +12,23 @@ from rest_framework.decorators import api_view, permission_classes
 
 from .models import Insurer, PolicyPlan, Policy, Claim
 from .permissions import HasRole, IsInsuranceProvider
-from .serializers import InsurerSerializer, PolicySerializer, RegisterPolicySerializer
+from .serializers import InsurerSerializer, PolicySerializer, PreAuthSerializer, RegisterPolicySerializer
 from django.db.models import Avg, DurationField, ExpressionWrapper, F, Sum
 from .models import CarePackage, PreAuthorization
 from django.core.exceptions import ValidationError
 from hospitals.models import Hospital
+
+
+import os
+from hospitals.models import Hospital
+from .models import ClaimDocument
+from .serializers import PatientClaimSerializer
+
+
+from .serializers import (
+    InsurerSerializer, PatientClaimSerializer, PolicySerializer,
+    PreAuthSerializer, RegisterPolicySerializer,
+)
 
 
 #patient API
@@ -36,6 +48,8 @@ class InsurerViewSet(viewsets.ReadOnlyModelViewSet):
         "retrieve": ("patient",),
         "enroll": ("patient",),
         "my_policies": ("patient",),
+        "claims": ("patient",),
+        "claim_hospitals": ("patient",),
     }
 
     def get_queryset(self):
@@ -90,6 +104,87 @@ class InsurerViewSet(viewsets.ReadOnlyModelViewSet):
 
 
 
+
+    @action(detail=False, methods=["get"], url_path="claim-hospitals")
+    def claim_hospitals(self, request):
+        names = set(
+            Policy.objects.filter(owner=request.user).values_list("plan__insurer__name", flat=True)
+        )
+        hospitals = Hospital.objects.filter(user__isnull=False).order_by("name")
+        return Response([
+            {"id": h.id, "name": h.name, "city": h.city,
+             "in_network": any(n in (h.network_insurers or []) for n in names)}
+            for h in hospitals
+        ])
+
+    @action(detail=False, methods=["get", "post"], url_path="claims")
+    def claims(self, request):
+        if request.method == "GET":
+            qs = (
+                PreAuthorization.objects.filter(policy__owner=request.user)
+                .select_related("hospital", "policy__plan__insurer")
+                .prefetch_related("documents")
+                .order_by("-requested_at")
+            )
+            return Response(PatientClaimSerializer(qs, many=True, context={"request": request}).data)
+
+        def bad(msg):
+            return Response({"detail": msg}, status=400)
+
+        try:
+            policy = Policy.objects.select_related("plan").get(
+                pk=request.data.get("policy_id"), owner=request.user, status="active", is_active=True
+            )
+        except (Policy.DoesNotExist, ValueError, TypeError):
+            return bad("Choose one of your active policies.")
+        try:
+            hospital = Hospital.objects.get(pk=request.data.get("hospital_id"), user__isnull=False)
+        except (Hospital.DoesNotExist, ValueError, TypeError):
+            return bad("Choose a hospital that is registered on the platform.")
+
+        procedure = (request.data.get("procedure") or "").strip()
+        if not procedure:
+            return bad("Procedure is required.")
+        try:
+            amount = Decimal(str(request.data.get("estimated_amount")))
+        except Exception:
+            return bad("Enter a valid estimated amount.")
+        if not amount.is_finite() or amount <= 0:
+            return bad("Estimated amount must be greater than 0.")
+        if amount > policy.plan.sum_insured:
+            return bad("Amount exceeds the sum insured of this policy.")
+
+        files = request.FILES.getlist("documents")
+        types = request.data.getlist("doc_types") if hasattr(request.data, "getlist") else []
+        if not files:
+            return bad("Upload at least one supporting document.")
+        if len(files) > 10:
+            return bad("You can upload at most 10 documents.")
+        for f in files:
+            if os.path.splitext(f.name)[1].lower() not in (".pdf", ".jpg", ".jpeg", ".png"):
+                return bad(f"{f.name}: only PDF, JPG and PNG files are allowed.")
+            if f.size > 5 * 1024 * 1024:
+                return bad(f"{f.name}: files must be under 5 MB.")
+
+        valid = {c[0] for c in ClaimDocument.DOC_TYPES}
+        with transaction.atomic():
+            claim = PreAuthorization.objects.create(
+                hospital=hospital, policy=policy, procedure=procedure,
+                estimated_amount=amount,
+                description=(request.data.get("description") or "").strip(),
+            )
+            for i, f in enumerate(files):
+                t = types[i] if i < len(types) and types[i] in valid else "other"
+                ClaimDocument.objects.create(preauth=claim, doc_type=t, file=f)
+
+        return Response(
+            PatientClaimSerializer(claim, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+
+
 # Insurance provider API
 
 
@@ -103,7 +198,17 @@ WRITTEN = ("active", "cancelled")  # pending and rejected policies are not "writ
 
 
 def get_insurer(user):
-    return getattr(user, "insurer_profile", None)
+    if user.role != "insurance_provider":
+        return None
+    insurer = getattr(user, "insurer_profile", None)
+    if insurer:
+        return insurer
+    try:
+        insurer, _ = Insurer.objects.get_or_create(user=user, defaults={"name": user.username})
+    except IntegrityError:
+        # an insurer with this name already exists
+        insurer, _ = Insurer.objects.get_or_create(user=user, defaults={"name": f"{user.username} Insurance"})
+    return insurer
 
 
 def no_insurer():
@@ -256,6 +361,89 @@ def pct_change(cur, prev):
     return round(float((cur - prev) / prev * 100), 1)
 
 
+@api_view(["GET"])
+@permission_classes([IsInsuranceProvider])
+def provider_claims(request):
+    insurer = get_insurer(request.user)
+    if not insurer:
+        return no_insurer()
+    qs = (
+        PreAuthorization.objects.filter(policy__plan__insurer=insurer)
+        .exclude(insurer_status="not_sent")
+        .select_related("policy__owner", "policy__plan__insurer", "hospital")
+        .prefetch_related("documents")
+        .order_by("-requested_at")
+    )
+    view = request.query_params.get("view", "review")
+    if view == "review":
+        qs = qs.filter(insurer_status="pending")
+    elif view == "payment":
+        qs = qs.filter(insurer_status="approved").exclude(payment_status="paid")
+    from .serializers import PreAuthSerializer
+    return Response(PreAuthSerializer(qs[:50], many=True, context={"request": request}).data)
+
+
+@api_view(["POST"])
+@permission_classes([IsInsuranceProvider])
+def provider_claim_decide(request, pk):
+    insurer = get_insurer(request.user)
+    if not insurer:
+        return no_insurer()
+    try:
+        p = PreAuthorization.objects.select_related("policy__plan").get(pk=pk, policy__plan__insurer=insurer)
+    except PreAuthorization.DoesNotExist:
+        return Response({"detail": "Claim not found."}, status=404)
+    if p.insurer_status != "pending":
+        return Response({"detail": "This claim is not waiting for insurer review."}, status=400)
+
+    decision = request.data.get("decision")
+    if decision == "approve":
+        try:
+            amount = Decimal(str(request.data.get("approved_amount", p.approved_amount or p.estimated_amount)))
+        except Exception:
+            return Response({"detail": "Invalid approved_amount."}, status=400)
+        if not amount.is_finite() or amount <= 0:
+            return Response({"detail": "approved_amount must be greater than 0."}, status=400)
+        if amount > p.policy.plan.sum_insured:
+            return Response({"detail": "Amount exceeds the sum insured."}, status=400)
+        p.approved_amount = amount
+        p.insurer_status = "approved"
+        p.payment_status = "processing"
+    elif decision == "reject":
+        p.insurer_status = "rejected"
+        p.insurer_note = str(request.data.get("note", ""))[:255]
+    else:
+        return Response({"detail": "decision must be approve or reject."}, status=400)
+    p.insurer_decided_at = timezone.now()
+    p.save()
+    return Response({"id": p.id, "insurer_status": p.insurer_status, "payment_status": p.payment_status})
+
+
+@api_view(["POST"])
+@permission_classes([IsInsuranceProvider])
+def provider_claim_pay(request, pk):
+    insurer = get_insurer(request.user)
+    if not insurer:
+        return no_insurer()
+    try:
+        p = PreAuthorization.objects.select_related("policy").get(pk=pk, policy__plan__insurer=insurer)
+    except PreAuthorization.DoesNotExist:
+        return Response({"detail": "Claim not found."}, status=404)
+    if p.insurer_status != "approved" or p.payment_status != "processing":
+        return Response({"detail": "This claim is not ready for payment."}, status=400)
+    reference = str(request.data.get("reference", "")).strip()[:100]
+    if not reference:
+        return Response({"detail": "Enter the payment reference (for example the UTR number)."}, status=400)
+
+    with transaction.atomic():
+        p.payment_status = "paid"
+        p.payment_reference = reference
+        p.paid_at = timezone.now()
+        p.save()
+        Claim.objects.create(policy=p.policy, amount=p.approved_amount, status="paid")  # feeds the loss ratio
+    return Response({"id": p.id, "payment_status": "paid"})
+
+
 class HospitalViewSet(viewsets.ViewSet):
     permission_classes = [HasRole]
     role_access = {"default": ("hospital",)}
@@ -337,17 +525,16 @@ class HospitalViewSet(viewsets.ViewSet):
         h = self._hospital(request)
         if not h:
             return self._none()
-        qs = h.preauths.select_related("policy__owner", "policy__plan__insurer").order_by("-requested_at")
+        qs = (
+            h.preauths
+            .select_related("policy__plan__insurer")
+            .prefetch_related("documents")
+            .order_by("-requested_at")
+        )
         st = request.query_params.get("status")
         if st in ("pending", "approved", "rejected"):
             qs = qs.filter(status=st)
-        return Response([{
-            "id": p.id, "patient": p.policy.owner.username,
-            "insurer": p.policy.plan.insurer.name, "plan": p.policy.plan.name,
-            "procedure": p.procedure, "estimated_amount": float(p.estimated_amount),
-            "approved_amount": float(p.approved_amount) if p.approved_amount is not None else None,
-            "status": p.status, "requested_at": p.requested_at,
-        } for p in qs[:50]])
+        return Response(PreAuthSerializer(qs[:50], many=True, context={"request": request}).data)
 
     def decide(self, request, pk=None):
         h = self._hospital(request)
@@ -375,6 +562,9 @@ class HospitalViewSet(viewsets.ViewSet):
             p.status = "approved"
         else:
             p.status = "rejected"
+        p.hospital_note = str(request.data.get("note", ""))[:255]
+        if p.status == "approved":
+            p.insurer_status = "pending"   # now goes to the insurance company
         p.decided_at = timezone.now()
         p.save()
         return Response({"id": p.id, "status": p.status})
