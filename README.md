@@ -3,9 +3,6 @@
 **Insurance-aware hospital and care navigation.** Map your policy to eligible hospitals, covered room categories, and a real-time out-of-pocket cost estimate before and during admission.
 
 🔗 **Live demo:** https://hospitality-fawn.vercel.app
-🔗 **API:** https://hospitality-backend-ojog.onrender.com
-
-[screenshot or GIF of the main flow]
 
 ---
 
