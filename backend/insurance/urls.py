@@ -22,6 +22,8 @@ h_beds = HospitalViewSet.as_view({"post": "update_beds"})
 patient_claims = InsurerViewSet.as_view({"get": "claims", "post": "claims"})
 claim_hospitals = InsurerViewSet.as_view({"get": "claim_hospitals"})
 
+claim_packages = InsurerViewSet.as_view({"get": "claim_packages"})
+
 urlpatterns = [
     path("insurers/", insurer_list, name="insurer-list"),
     path("insurers/my-policies/", my_policies, name="my-policies"),
@@ -44,4 +46,5 @@ urlpatterns = [
     path("provider/claims/", provider_claims, name="provider-claims"),
     path("provider/claims/<int:pk>/decide/", provider_claim_decide, name="provider-claim-decide"),
     path("provider/claims/<int:pk>/pay/", provider_claim_pay, name="provider-claim-pay"),
+    path("insurers/claim-packages/", claim_packages, name="claim-packages"),
 ]

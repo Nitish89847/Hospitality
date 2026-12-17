@@ -72,6 +72,14 @@ type HospitalOption = {
   in_network: boolean;
 };
 
+type PackageOption = {
+  id: number;
+  name: string;
+  description: string;
+  price: number;
+  cashless_enabled: boolean;
+};
+
 const DOC_LABELS: Record<string, string> = {
   bill: "Hospital bill",
   discharge: "Discharge summary",
@@ -201,6 +209,8 @@ export default function PatientDashboard() {
   const [cProc, setCProc] = useState("");
   const [cAmount, setCAmount] = useState("");
   const [cDesc, setCDesc] = useState("");
+  const [packages, setPackages] = useState<PackageOption[]>([]);
+  const [cPackage, setCPackage] = useState(""); // "" = not chosen, "other" = manual, else package id
 
   const [cDocs, setCDocs] = useState<
     { type: string; file: File | null }[]
@@ -361,6 +371,8 @@ export default function PatientDashboard() {
   async function openClaim() {
     setCPolicy("");
     setCHospital("");
+    setCPackage("");
+    setPackages([]);
     setCProc("");
     setCAmount("");
     setCDesc("");
@@ -381,6 +393,31 @@ export default function PatientDashboard() {
       }
     } catch {
       setCError("Could not load hospitals. Check your connection.");
+    }
+  }
+
+  async function pickHospital(id: string) {
+    setCHospital(id);
+    setCPackage("");
+    setPackages([]);
+    if (!id) return;
+
+    try {
+      const res = await fetch(
+        `${API_URL}/api/insurance/insurers/claim-packages/?hospital_id=${encodeURIComponent(id)}`,
+        { headers: bearer() }
+      );
+
+      if (res.ok) {
+        const list: PackageOption[] = await res.json();
+        setPackages(list);
+        if (list.length === 0) setCPackage("other");
+      } else {
+        // Keep manual entry available if packages cannot be loaded.
+        setCPackage("other");
+      }
+    } catch {
+      setCPackage("other");
     }
   }
 
@@ -425,18 +462,31 @@ export default function PatientDashboard() {
       return;
     }
 
-    const amount = Number(cAmount);
+    if (!cPackage || cPackage === "other") {
+      const amount = Number(cAmount);
 
-    if (!Number.isFinite(amount) || amount <= 0) {
-      setCError("Enter a valid estimated amount greater than zero.");
-      return;
+      if (!cProc.trim()) {
+        setCError("Enter the procedure or treatment.");
+        return;
+      }
+
+      if (!Number.isFinite(amount) || amount <= 0) {
+        setCError("Enter a valid estimated amount greater than zero.");
+        return;
+      }
     }
 
     const fd = new FormData();
     fd.append("policy_id", cPolicy);
     fd.append("hospital_id", cHospital);
-    fd.append("procedure", cProc.trim());
-    fd.append("estimated_amount", cAmount);
+
+    if (cPackage && cPackage !== "other") {
+      fd.append("package_id", cPackage);
+    } else {
+      fd.append("procedure", cProc.trim());
+      fd.append("estimated_amount", cAmount);
+    }
+
     fd.append("description", cDesc.trim());
 
     picked.forEach((d) => {
@@ -1004,7 +1054,7 @@ export default function PatientDashboard() {
 
               <select
                 value={cHospital}
-                onChange={(e) => setCHospital(e.target.value)}
+                onChange={(e) => pickHospital(e.target.value)}
                 required
                 className="mt-1 w-full border rounded px-3 py-2 text-gray-900 bg-white"
               >
@@ -1027,37 +1077,68 @@ export default function PatientDashboard() {
               )}
             </label>
 
-            <label className="block mb-3">
-              <span className="text-sm font-medium text-gray-700">
-                Procedure / treatment
-              </span>
+            {cHospital && packages.length > 0 && (
+              <label className="block mb-3">
+                <span className="text-sm font-medium text-gray-700">Hospital package</span>
+                <select
+                  value={cPackage}
+                  onChange={(e) => setCPackage(e.target.value)}
+                  required
+                  className="mt-1 w-full border rounded px-3 py-2 text-gray-900 bg-white"
+                >
+                  <option value="">Select a package or Other</option>
+                  {packages.map((p) => (
+                    <option key={p.id} value={String(p.id)}>
+                      {p.name} - {formatINR(p.price)}
+                      {p.cashless_enabled ? " (cashless)" : ""}
+                    </option>
+                  ))}
+                  <option value="other">Other (enter manually)</option>
+                </select>
+              </label>
+            )}
 
-              <input
-                value={cProc}
-                onChange={(e) => setCProc(e.target.value)}
-                required
-                maxLength={250}
-                className="mt-1 w-full border rounded px-3 py-2 text-gray-900"
-                placeholder="Enter procedure or treatment"
-              />
-            </label>
+            {cPackage && cPackage !== "other" && (() => {
+              const sel = packages.find((p) => String(p.id) === cPackage);
+              return sel ? (
+                <div className="mb-3 rounded border bg-gray-50 p-3 text-sm text-gray-700">
+                  <p className="font-medium text-gray-900">{sel.name}</p>
+                  {sel.description && <p className="mt-1">{sel.description}</p>}
+                  <p className="mt-1">
+                    Fixed price: <span className="font-medium">{formatINR(sel.price)}</span>
+                  </p>
+                </div>
+              ) : null;
+            })()}
 
-            <label className="block mb-3">
-              <span className="text-sm font-medium text-gray-700">
-                Estimated amount (₹)
-              </span>
-
-              <input
-                type="number"
-                min="0.01"
-                step="0.01"
-                value={cAmount}
-                onChange={(e) => setCAmount(e.target.value)}
-                required
-                className="mt-1 w-full border rounded px-3 py-2 text-gray-900"
-                placeholder="Enter amount"
-              />
-            </label>
+            {cHospital && cPackage === "other" && (
+              <>
+                <label className="block mb-3">
+                  <span className="text-sm font-medium text-gray-700">Procedure / treatment</span>
+                  <input
+                    value={cProc}
+                    onChange={(e) => setCProc(e.target.value)}
+                    required
+                    maxLength={250}
+                    className="mt-1 w-full border rounded px-3 py-2 text-gray-900"
+                    placeholder="Enter procedure or treatment"
+                  />
+                </label>
+                <label className="block mb-3">
+                  <span className="text-sm font-medium text-gray-700">Estimated amount (₹)</span>
+                  <input
+                    type="number"
+                    min="1"
+                    step="0.01"
+                    value={cAmount}
+                    onChange={(e) => setCAmount(e.target.value)}
+                    required
+                    className="mt-1 w-full border rounded px-3 py-2 text-gray-900"
+                    placeholder="Enter amount"
+                  />
+                </label>
+              </>
+            )}
 
             <label className="block mb-3">
               <span className="text-sm font-medium text-gray-700">

@@ -50,6 +50,7 @@ class InsurerViewSet(viewsets.ReadOnlyModelViewSet):
         "my_policies": ("patient",),
         "claims": ("patient",),
         "claim_hospitals": ("patient",),
+        "claim_packages": ("patient",),
     }
 
     def get_queryset(self):
@@ -117,6 +118,33 @@ class InsurerViewSet(viewsets.ReadOnlyModelViewSet):
             for h in hospitals
         ])
 
+
+    @action(detail=False, methods=["get"], url_path="claim-packages")
+    def claim_packages(self, request):
+        hospital_id = request.query_params.get("hospital_id", "")
+
+        if not hospital_id.isdigit():
+            return Response(
+                {"detail": "A valid hospital_id is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        packages = CarePackage.objects.filter(
+            hospital_id=int(hospital_id),
+            is_active=True,
+        ).order_by("name")
+
+        return Response([
+            {
+                "id": p.id,
+                "name": p.name,
+                "description": p.description,
+                "price": float(p.price),
+                "cashless_enabled": p.cashless_enabled,
+            }
+            for p in packages
+        ])
+
     @action(detail=False, methods=["get", "post"], url_path="claims")
     def claims(self, request):
         if request.method == "GET":
@@ -142,11 +170,22 @@ class InsurerViewSet(viewsets.ReadOnlyModelViewSet):
         except (Hospital.DoesNotExist, ValueError, TypeError):
             return bad("Choose a hospital that is registered on the platform.")
 
-        procedure = (request.data.get("procedure") or "").strip()
-        if not procedure:
-            return bad("Procedure is required.")
+        package_id = request.data.get("package_id")
+        if package_id:
+            # package chosen: name and price come from the hospital, never from the client
+            try:
+                pkg = CarePackage.objects.get(pk=package_id, hospital=hospital, is_active=True)
+            except (CarePackage.DoesNotExist, ValueError, TypeError):
+                return bad("That package is not available at this hospital.")
+            procedure = pkg.name
+            amount_raw = pkg.price
+        else:
+            procedure = (request.data.get("procedure") or "").strip()
+            amount_raw = request.data.get("estimated_amount")
+            if not procedure:
+                return bad("Procedure is required.")
         try:
-            amount = Decimal(str(request.data.get("estimated_amount")))
+            amount = Decimal(str(amount_raw))
         except Exception:
             return bad("Enter a valid estimated amount.")
         if not amount.is_finite() or amount <= 0:
@@ -442,6 +481,8 @@ def provider_claim_pay(request, pk):
         p.save()
         Claim.objects.create(policy=p.policy, amount=p.approved_amount, status="paid")  # feeds the loss ratio
     return Response({"id": p.id, "payment_status": "paid"})
+
+
 
 
 class HospitalViewSet(viewsets.ViewSet):
