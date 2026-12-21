@@ -37,6 +37,20 @@ type Insurer = {
   plans: Plan[];
 };
 
+type PolicyAppData = {
+  full_name: string;
+  date_of_birth: string;
+  gender: string;
+  mobile_number: string;
+  email: string;
+  residential_address: string;
+  has_preexisting_disease: boolean;
+  preexisting_conditions: string[];
+  approximate_diagnosis_date: string | null;
+  currently_on_medication: boolean;
+  medication_details: string;
+};
+
 type MyPolicy = {
   id: number;
   policy_number: string;
@@ -45,10 +59,15 @@ type MyPolicy = {
   plan: Plan;
   status: "pending" | "active" | "rejected" | "cancelled";
   is_active: boolean;
+  premium: string;
+  payment_method: string;
+  payment_status: "unpaid" | "paid" | "refunded";
+  razorpay_payment_id: string;
   waiting_period_days: number;
   waiting_period_ends_at: string | null;
   provider_note: string;
   can_claim: boolean;
+  application: PolicyAppData | null;
   created_at: string;
 };
 
@@ -403,6 +422,35 @@ export default function PatientDashboard() {
     setEnrollError("");
     setMessage(null);
     setEnrollTarget({ insurerId, insurerName, plan });
+  }
+
+  function openReapplyPolicyModal(pol: MyPolicy) {
+    const app = pol.application;
+    setEnrollForm(
+      app
+        ? {
+            full_name: app.full_name || "",
+            date_of_birth: app.date_of_birth || "",
+            gender: app.gender || "male",
+            mobile_number: app.mobile_number || "",
+            email: app.email || "",
+            residential_address: app.residential_address || "",
+            has_preexisting_disease: app.has_preexisting_disease ? "yes" : "no",
+            preexisting_conditions: app.preexisting_conditions || [],
+            approximate_diagnosis_date: app.approximate_diagnosis_date || "",
+            currently_on_medication: app.currently_on_medication ? "yes" : "no",
+            medication_details: app.medication_details || "",
+            payment_method: pol.payment_method || "upi",
+          }
+        : EMPTY_ENROLL_FORM
+    );
+    setEnrollError("");
+    setMessage(null);
+    setEnrollTarget({
+      insurerId: pol.insurer_id,
+      insurerName: pol.insurer_name,
+      plan: pol.plan,
+    });
   }
 
   function toggleCondition(cond: string) {
@@ -1062,10 +1110,37 @@ export default function PatientDashboard() {
                       </p>
                     )}
 
-                  {pol.status === "rejected" && pol.provider_note && (
-                    <p className="text-xs text-red-700 mt-1">
-                      Insurer note: {pol.provider_note}
-                    </p>
+                  {pol.status === "rejected" && (
+                    <div className="mt-2 space-y-1.5">
+                      {pol.provider_note && (
+                        <p className="text-xs text-red-700">
+                          Insurer note: {pol.provider_note}
+                        </p>
+                      )}
+
+                      {pol.payment_status === "refunded" && (
+                        <p className="text-xs text-green-700 font-medium">
+                          Premium of {formatINR(pol.premium)} refunded
+                          {pol.razorpay_payment_id
+                            ? ` (original payment: ${pol.razorpay_payment_id})`
+                            : ""}
+                          .
+                        </p>
+                      )}
+
+                      <div className="flex justify-end pt-1">
+                        <button
+                          type="button"
+                          disabled={enrolledPlans.has(pol.plan?.id)}
+                          onClick={() => openReapplyPolicyModal(pol)}
+                          className="bg-blue-600 text-white rounded px-3 py-1.5 text-xs font-medium hover:bg-blue-700 disabled:opacity-50"
+                        >
+                          {enrolledPlans.has(pol.plan?.id)
+                            ? "Reapplied"
+                            : "Reapply"}
+                        </button>
+                      </div>
+                    </div>
                   )}
                 </div>
               ))}

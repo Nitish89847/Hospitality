@@ -304,7 +304,9 @@ export default function ProviderDashboard() {
       setNotice(
         decision === "approve"
           ? `Application #${id} approved with a ${waitingDays}-day waiting period.`
-          : `Application #${id} rejected.`,
+          : data.payment_status === "refunded"
+            ? `Application #${id} rejected and refund issued${data.refund_id ? ` (${data.refund_id})` : ""}.`
+            : `Application #${id} rejected.`,
       );
       await loadApplications();
       await loadStats(period);
@@ -729,7 +731,9 @@ export default function ProviderDashboard() {
                           Premium {formatMoney(Number(app.premium))} ·{" "}
                           {app.payment_status === "paid"
                             ? `Paid (${app.payment_method.toUpperCase()} · ${app.razorpay_payment_id})`
-                            : "Unpaid"}
+                            : app.payment_status === "refunded"
+                              ? `Refunded (${app.payment_method.toUpperCase()} · ${app.razorpay_payment_id})`
+                              : "Unpaid"}
                         </p>
                       </div>
 

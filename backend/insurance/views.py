@@ -49,7 +49,6 @@ class InsurerViewSet(viewsets.ReadOnlyModelViewSet):
     role_access = {
         "list": ("patient",),
         "retrieve": ("patient",),
-        "enroll": ("patient",),
         "my_policies": ("patient",),
         "claims": ("patient",),
         "claim_hospitals": ("patient",),
@@ -72,29 +71,6 @@ class InsurerViewSet(viewsets.ReadOnlyModelViewSet):
             qs = qs.filter(plans__in=plans).distinct()
         return qs
 
-    @action(detail=True, methods=["post"])
-    def enroll(self, request, pk=None):
-        insurer = self.get_object()
-        plan_id = request.data.get("plan_id")
-
-        try:
-            plan = PolicyPlan.objects.get(
-                pk=plan_id, insurer=insurer, is_active=True
-            )
-        except (PolicyPlan.DoesNotExist, ValueError, TypeError):
-            return Response(
-                {"detail": "Plan not found for this insurer."},
-                status=status.HTTP_404_NOT_FOUND,
-            )
-
-        with transaction.atomic():
-            if Policy.objects.filter(owner=request.user, plan=plan).exists():
-                return Response(
-                    {"detail": "You are already enrolled in this plan."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            policy = Policy.objects.create(owner=request.user, plan=plan, premium=plan.annual_premium)
-        return Response(PolicySerializer(policy).data, status=status.HTTP_201_CREATED)
 
     def _validate_enrollment_request(self, request, insurer):
         plan_id = request.data.get("plan_id")
@@ -172,9 +148,9 @@ class InsurerViewSet(viewsets.ReadOnlyModelViewSet):
         if err:
             return err
 
-        order_id = request.data.get("razorpay_order_id", "")
-        payment_id = request.data.get("razorpay_payment_id", "")
-        signature = request.data.get("razorpay_signature", "")
+        order_id = str(request.data.get("razorpay_order_id", "")).strip()
+        payment_id = str(request.data.get("razorpay_payment_id", "")).strip()
+        signature = str(request.data.get("razorpay_signature", "")).strip()
 
         if plan.annual_premium > 0:
             if not (order_id and payment_id and signature):
@@ -182,6 +158,12 @@ class InsurerViewSet(viewsets.ReadOnlyModelViewSet):
                     {"detail": "Missing Razorpay payment confirmation fields."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
+            if not settings.RAZORPAY_KEY_ID or not settings.RAZORPAY_KEY_SECRET:
+                return Response(
+                    {"detail": "Razorpay keys are not configured on the server."},
+                    status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                )
+
             client = razorpay.Client(
                 auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET)
             )
@@ -197,8 +179,41 @@ class InsurerViewSet(viewsets.ReadOnlyModelViewSet):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
+            try:
+                order = client.order.fetch(order_id)
+            except razorpay.errors.BadRequestError as exc:
+                return Response(
+                    {"detail": f"Could not verify Razorpay order: {exc}"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            expected_amount = int((plan.annual_premium * 100).to_integral_value())
+            notes = order.get("notes") or {}
+            if (
+                order.get("amount") != expected_amount
+                or order.get("currency") != "INR"
+                or str(notes.get("user_id")) != str(request.user.id)
+                or str(notes.get("plan_id")) != str(plan.id)
+            ):
+                return Response(
+                    {"detail": "Payment order does not match this user or plan."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        else:
+            order_id = ""
+            payment_id = ""
+
         try:
             with transaction.atomic():
+                if plan.annual_premium > 0 and (
+                    Policy.objects.filter(razorpay_payment_id=payment_id).exists()
+                    or Policy.objects.filter(razorpay_order_id=order_id).exists()
+                ):
+                    return Response(
+                        {"detail": "This payment has already been used for another policy."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
                 policy = Policy.objects.create(
                     owner=request.user,
                     plan=plan,
@@ -854,62 +869,104 @@ def provider_application_decide(request, pk):
     if not insurer:
         return no_insurer()
 
-    try:
-        policy = Policy.objects.select_related("plan", "owner", "application").get(
-            pk=pk, plan__insurer=insurer
-        )
-    except Policy.DoesNotExist:
-        return Response({"detail": "Application not found."}, status=status.HTTP_404_NOT_FOUND)
-
-    if policy.status != "pending":
-        return Response(
-            {"detail": "This application has already been reviewed."},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
     decision = request.data.get("decision")
     note = str(request.data.get("note", "")).strip()[:255]
+    refund_id = ""
 
-    if decision == "approve":
+    with transaction.atomic():
         try:
-            waiting_period_days = int(request.data.get("waiting_period_days", 0))
-        except (TypeError, ValueError):
+            policy = (
+                Policy.objects.select_for_update(of=("self",))
+                .select_related("plan", "owner", "application")
+                .get(pk=pk, plan__insurer=insurer)
+            )
+        except Policy.DoesNotExist:
+            return Response({"detail": "Application not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        if policy.status != "pending":
             return Response(
-                {"detail": "waiting_period_days must be a whole number."},
+                {"detail": "This application has already been reviewed."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        if waiting_period_days < 0 or waiting_period_days > 3650:
+        if decision == "approve":
+            try:
+                waiting_period_days = int(request.data.get("waiting_period_days", 0))
+            except (TypeError, ValueError):
+                return Response(
+                    {"detail": "waiting_period_days must be a whole number."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            if waiting_period_days < 0 or waiting_period_days > 3650:
+                return Response(
+                    {"detail": "waiting_period_days must be between 0 and 3650."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            now = timezone.now()
+            policy.status = "active"
+            policy.is_active = True
+            policy.waiting_period_days = waiting_period_days
+            policy.waiting_period_ends_at = (
+                now + timedelta(days=waiting_period_days) if waiting_period_days > 0 else None
+            )
+            policy.approved_at = now
+            policy.provider_note = note
+            if not policy.policy_number:
+                policy.policy_number = f"POL-{policy.id:06d}"
+            policy.save()
+
+        elif decision == "reject":
+            if (
+                policy.payment_status == "paid"
+                and policy.razorpay_payment_id
+                and policy.premium > 0
+            ):
+                if not settings.RAZORPAY_KEY_ID or not settings.RAZORPAY_KEY_SECRET:
+                    return Response(
+                        {"detail": "Razorpay keys are not configured for refunds."},
+                        status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    )
+
+                client = razorpay.Client(
+                    auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET)
+                )
+                amount_paise = int((policy.premium * 100).to_integral_value())
+                try:
+                    refund = client.payment.refund(
+                        policy.razorpay_payment_id,
+                        {
+                            "amount": amount_paise,
+                            "notes": {
+                                "policy_id": str(policy.id),
+                                "reason": note or "Policy application rejected",
+                            },
+                        },
+                    )
+                    refund_id = refund.get("id", "")
+                    policy.payment_status = "refunded"
+                except razorpay.errors.BadRequestError as exc:
+                    return Response(
+                        {"detail": f"Could not process Razorpay refund: {exc}"},
+                        status=status.HTTP_502_BAD_GATEWAY,
+                    )
+
+            policy.status = "rejected"
+            policy.is_active = False
+            policy.provider_note = note
+            policy.save()
+
+        else:
             return Response(
-                {"detail": "waiting_period_days must be between 0 and 3650."},
+                {"detail": "decision must be approve or reject."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        now = timezone.now()
-        policy.status = "active"
-        policy.is_active = True
-        policy.waiting_period_days = waiting_period_days
-        policy.waiting_period_ends_at = (
-            now + timedelta(days=waiting_period_days) if waiting_period_days > 0 else None
-        )
-        policy.approved_at = now
-        policy.provider_note = note
-        if not policy.policy_number:
-            policy.policy_number = f"POL-{policy.id:06d}"
-        policy.save()
-    elif decision == "reject":
-        policy.status = "rejected"
-        policy.is_active = False
-        policy.provider_note = note
-        policy.save()
-    else:
-        return Response(
-            {"detail": "decision must be approve or reject."},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
-    return Response(PolicySerializer(policy).data)
-
+    data = PolicySerializer(policy).data
+    if refund_id:
+        data["refund_id"] = refund_id
+    return Response(data)
 
 
 

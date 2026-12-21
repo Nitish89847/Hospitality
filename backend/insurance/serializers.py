@@ -111,7 +111,7 @@ class RegisterPolicySerializer(serializers.Serializer):
             plan = PolicyPlan.objects.get(pk=attrs["plan_id"], insurer=insurer, is_active=True)
         except PolicyPlan.DoesNotExist:
             raise serializers.ValidationError({"plan_id": "Plan not found for your company."})
-        if Policy.objects.filter(owner=patient, plan=plan).exists():
+        if Policy.objects.filter(owner=patient, plan=plan, status__in=["pending", "active"]).exists():
             raise serializers.ValidationError({"patient_username": "This patient already holds this plan."})
         attrs["patient"] = patient
         attrs["plan"] = plan
