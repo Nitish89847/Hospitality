@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import PatientDashboard from "./PatientDashboard";
 import ProviderDashboard from "./ProviderDashboard";
 import HospitalDashboard from "./HospitalDashboard";
+import PageBackdrop from "../components/PageBackdrop";
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -23,13 +24,38 @@ export default function DashboardPage() {
 
   if (!role) {
     return (
-      <main className="min-h-screen flex items-center justify-center bg-gray-50">
-        <p className="text-gray-600">Loading...</p>
-      </main>
+      <PageBackdrop variant="patient">
+        <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center">
+          <div className="glass-light rounded-2xl px-6 py-4 flex items-center gap-3">
+            <span className="h-4 w-4 rounded-full border-2 border-teal-600 border-t-transparent animate-spin" />
+            <span className="text-sm font-medium text-slate-700">
+              Loading your workspace...
+            </span>
+          </div>
+        </div>
+      </PageBackdrop>
     );
   }
 
-  if (role === "insurance_provider") return <ProviderDashboard />;
-  if (role === "hospital") return <HospitalDashboard />;
-  return <PatientDashboard />; // patients; other roles see "Patients only"
+  if (role === "insurance_provider") {
+    return (
+      <PageBackdrop variant="provider">
+        <ProviderDashboard />
+      </PageBackdrop>
+    );
+  }
+
+  if (role === "hospital") {
+    return (
+      <PageBackdrop variant="hospital">
+        <HospitalDashboard />
+      </PageBackdrop>
+    );
+  }
+
+  return (
+    <PageBackdrop variant="patient">
+      <PatientDashboard />
+    </PageBackdrop>
+  );
 }

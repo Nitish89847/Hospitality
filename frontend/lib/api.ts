@@ -70,14 +70,6 @@ export async function authenticatedPost(
   return res.json();
 }
 
-export async function getJourneys(token: string) {
-  return authenticatedFetch("/api/journey/", token);
-}
-
-export async function advanceJourneyStage(journeyId: number, token: string) {
-  return authenticatedPost(`/api/journey/${journeyId}/advance/`, token);
-}
-
 // Turns DRF error bodies ({detail: "..."} or {field: ["..."]}) into one readable string
 async function parseError(res: Response, fallback: string) {
   try {

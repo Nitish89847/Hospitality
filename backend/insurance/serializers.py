@@ -137,18 +137,26 @@ class PreAuthSerializer(serializers.ModelSerializer):
 
     # Not model fields on PreAuthorization, so resolved through policy
     patient = serializers.IntegerField(source="policy.owner_id", read_only=True)
+    patient_name = serializers.SerializerMethodField()
     plan = serializers.IntegerField(source="policy.plan_id", read_only=True)
+    plan_name = serializers.CharField(source="policy.plan.name", read_only=True)
     insurer = serializers.IntegerField(source="policy.plan.insurer_id", read_only=True)
+    insurer_name = serializers.CharField(source="policy.plan.insurer.name", read_only=True)
 
     documents = ClaimDocumentSerializer(many=True, read_only=True)
 
     class Meta:
         model = PreAuthorization
         fields = [
-            "id", "patient", "insurer", "plan", "procedure", "description", "hospital_name",
+            "id", "patient", "patient_name", "insurer", "insurer_name", "plan", "plan_name",
+            "procedure", "description", "hospital_name",
             "estimated_amount", "approved_amount", "status", "insurer_status",
             "payment_status", "payment_reference", "requested_at", "documents", "resubmitted",
         ]
+
+    def get_patient_name(self, obj):
+        app = getattr(obj.policy, "application", None)
+        return app.full_name if app and app.full_name else obj.policy.owner.username
 
 def claim_stage(p):
     if p.status == "rejected":

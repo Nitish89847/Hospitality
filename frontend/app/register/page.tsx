@@ -1,141 +1,220 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { registerRequest, loginRequest } from "@/lib/api";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { registerRequest } from "@/lib/api";
+import PageBackdrop from "../components/PageBackdrop";
+
+const ROLE_OPTIONS = [
+  { value: "patient", label: "Patient", hint: "Buy plans & file claims" },
+  { value: "hospital", label: "Hospital", hint: "Pre-auth & packages" },
+  {
+    value: "insurance_provider",
+    label: "Insurer",
+    hint: "Underwrite & settle",
+  },
+];
 
 export default function RegisterPage() {
-  const [username, setUsername] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [phoneNumber, setPhoneNumber] = useState("");
-  const [role, setRole] = useState("patient");
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
   const router = useRouter();
-
-  useEffect(() => {
-    sessionStorage.removeItem("access_token");
-    sessionStorage.removeItem("refresh_token");
-    sessionStorage.removeItem("role");
-  }, []);
+  const [form, setForm] = useState({
+    username: "",
+    email: "",
+    phone_number: "",
+    password: "",
+    role: "patient",
+  });
+  const [showPwd, setShowPwd] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [loading, setLoading] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    setSuccess("");
     setLoading(true);
+
     try {
       await registerRequest({
-        username: username.trim(),
-        email: email.trim(),
-        password,
-        role,
-        phone_number: phoneNumber.trim(),
+        ...form,
+        username: form.username.trim(),
+        email: form.email.trim(),
+        phone_number: form.phone_number.trim(),
       });
-      // Auto-login right after successful registration
-      const loginData = await loginRequest(username.trim(), password);
-      sessionStorage.setItem("access_token", loginData.access);
-      sessionStorage.setItem("refresh_token", loginData.refresh);
-      sessionStorage.setItem("role", loginData.role);
-      router.push("/dashboard");
-    } catch (err: any) {
-      setError(err?.message || "Registration failed. Try a different username.");
+      setSuccess("Account created! Redirecting to sign in...");
+      setTimeout(() => router.push("/login"), 900);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not create your account."
+      );
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-gray-50">
-      <form
-        onSubmit={handleSubmit}
-        className="bg-white p-8 rounded-lg shadow-md w-full max-w-sm"
-      >
-        <h1 className="text-2xl font-semibold mb-6 text-center text-gray-900">
-          Create Account
-        </h1>
+    <PageBackdrop variant="register">
+      <div className="max-w-xl mx-auto px-4 sm:px-6 py-10 sm:py-16">
+        <div className="glass-light rounded-3xl p-7 sm:p-9 animate-fade-up">
+          <div className="mb-6">
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+              Create your account
+            </h1>
+            <p className="mt-1.5 text-sm text-slate-600">
+              Pick your role to unlock the right Hospitality workspace.
+            </p>
+          </div>
 
-        {error && (
-          <p className="text-red-600 text-sm mb-4 text-center">{error}</p>
-        )}
+          {error && (
+            <div
+              role="alert"
+              className="mb-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
+            >
+              {error}
+            </div>
+          )}
 
-        <label className="block mb-3">
-          <span className="text-sm font-medium text-gray-700">Username</span>
-          <input
-            type="text"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            className="mt-1 w-full border rounded px-3 py-2 text-gray-900"
-            autoComplete="username"
-            required
-          />
-        </label>
+          {success && (
+            <div
+              role="status"
+              className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+            >
+              {success}
+            </div>
+          )}
 
-        <label className="block mb-3">
-          <span className="text-sm font-medium text-gray-700">Email</span>
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="mt-1 w-full border rounded px-3 py-2 text-gray-900"
-            autoComplete="email"
-            required
-          />
-        </label>
+          <form onSubmit={handleSubmit} className="space-y-5">
+            {/* Role picker */}
+            <div>
+              <span className="block text-sm font-semibold text-slate-700 mb-2">
+                Account role
+              </span>
+              <div className="grid grid-cols-3 gap-2.5">
+                {ROLE_OPTIONS.map((opt) => {
+                  const active = form.role === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setForm({ ...form, role: opt.value })}
+                      className={`rounded-xl border p-3 text-left transition ${
+                        active
+                          ? "border-teal-600 bg-teal-50 ring-2 ring-teal-500/20"
+                          : "border-slate-200 bg-white hover:border-slate-300"
+                      }`}
+                    >
+                      <span
+                        className={`block text-sm font-bold ${
+                          active ? "text-teal-800" : "text-slate-800"
+                        }`}
+                      >
+                        {opt.label}
+                      </span>
+                      <span className="block text-[11px] text-slate-500 mt-0.5 leading-snug">
+                        {opt.hint}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
-        <label className="block mb-3">
-          <span className="text-sm font-medium text-gray-700">Phone Number</span>
-          <input
-            type="tel"
-            value={phoneNumber}
-            onChange={(e) => setPhoneNumber(e.target.value)}
-            className="mt-1 w-full border rounded px-3 py-2 text-gray-900"
-            autoComplete="tel"
-          />
-        </label>
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-semibold text-slate-700 mb-1.5">
+                  Username
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={form.username}
+                  onChange={(e) =>
+                    setForm({ ...form, username: e.target.value })
+                  }
+                  placeholder="e.g. aarav_k"
+                  className="w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-500 focus:outline-none focus:ring-4 focus:ring-teal-500/15"
+                />
+              </div>
 
-        <label className="block mb-3">
-          <span className="text-sm font-medium text-gray-700">I am a</span>
-          <select
-            value={role}
-            onChange={(e) => setRole(e.target.value)}
-            className="mt-1 w-full border rounded px-3 py-2 text-gray-900"
-          >
-            <option value="patient">Patient</option>
-            <option value="insurance_provider">Insurance Provider</option>
-            <option value="hospital">Hospital</option>
-          </select>
-        </label>
+              <div>
+                <label className="block text-sm font-semibold text-slate-700 mb-1.5">
+                  Phone number
+                </label>
+                <input
+                  type="tel"
+                  required
+                  value={form.phone_number}
+                  onChange={(e) =>
+                    setForm({ ...form, phone_number: e.target.value })
+                  }
+                  placeholder="+91 98765 43210"
+                  className="w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-500 focus:outline-none focus:ring-4 focus:ring-teal-500/15"
+                />
+              </div>
+            </div>
 
-        <label className="block mb-6">
-          <span className="text-sm font-medium text-gray-700">Password</span>
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="mt-1 w-full border rounded px-3 py-2 text-gray-900"
-            autoComplete="new-password"
-            minLength={8}
-            required
-          />
-        </label>
+            <div>
+              <label className="block text-sm font-semibold text-slate-700 mb-1.5">
+                Email address
+              </label>
+              <input
+                type="email"
+                required
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                placeholder="you@example.com"
+                className="w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-500 focus:outline-none focus:ring-4 focus:ring-teal-500/15"
+              />
+            </div>
 
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full bg-blue-600 text-white rounded py-2 font-medium hover:bg-blue-700 disabled:opacity-50"
-        >
-          {loading ? "Creating account..." : "Register"}
-        </button>
+            <div>
+              <label className="block text-sm font-semibold text-slate-700 mb-1.5">
+                Password
+              </label>
+              <div className="relative">
+                <input
+                  type={showPwd ? "text" : "password"}
+                  required
+                  minLength={6}
+                  value={form.password}
+                  onChange={(e) =>
+                    setForm({ ...form, password: e.target.value })
+                  }
+                  placeholder="Choose a strong password"
+                  className="w-full rounded-xl border border-slate-300/90 bg-white pl-3.5 pr-16 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-500 focus:outline-none focus:ring-4 focus:ring-teal-500/15"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPwd((v) => !v)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-500 hover:text-teal-700"
+                >
+                  {showPwd ? "Hide" : "Show"}
+                </button>
+              </div>
+            </div>
 
-        <p className="text-sm text-center mt-4 text-gray-600">
-          Already have an account?{" "}
-          <Link href="/login" className="text-blue-600 hover:underline">
-            Log in
-          </Link>
-        </p>
-      </form>
-    </main>
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full rounded-xl bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white font-semibold py-3 text-sm shadow-md shadow-teal-600/25 transition hover:-translate-y-0.5 disabled:opacity-60 disabled:translate-y-0"
+            >
+              {loading ? "Creating account..." : "Create account"}
+            </button>
+          </form>
+
+          <p className="mt-6 text-center text-sm text-slate-600">
+            Already have an account?{" "}
+            <Link
+              href="/login"
+              className="font-semibold text-teal-700 hover:text-teal-800 hover:underline"
+            >
+              Sign in
+            </Link>
+          </p>
+        </div>
+      </div>
+    </PageBackdrop>
   );
 }

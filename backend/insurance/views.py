@@ -549,6 +549,37 @@ def provider_stats(request):
         },
     })
 
+@api_view(["POST"])
+@permission_classes([IsInsuranceProvider])
+def provider_name(request):
+    insurer = get_insurer(request.user)
+    if not insurer:
+        return no_insurer()
+
+    name = str(request.data.get("name", "")).strip()
+    if len(name) < 2 or len(name) > 255:
+        return Response(
+            {"detail": "Insurer name must be between 2 and 255 characters."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if Insurer.objects.filter(name__iexact=name).exclude(pk=insurer.pk).exists():
+        return Response(
+            {"detail": "An insurance provider with this name already exists."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        insurer.name = name
+        insurer.save(update_fields=["name"])
+    except IntegrityError:
+        return Response(
+            {"detail": "An insurance provider with this name already exists."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    return Response({"name": insurer.name})
+
 
 
 class ProviderPlanSerializer(serializers.ModelSerializer):
@@ -1053,7 +1084,7 @@ class HospitalViewSet(viewsets.ViewSet):
             return self._none()
         qs = (
             h.preauths
-            .select_related("policy__plan__insurer")
+            .select_related("policy__owner", "policy__plan__insurer", "policy__application")
             .prefetch_related("documents")
             .order_by("-requested_at")
         )
@@ -1145,3 +1176,18 @@ class HospitalViewSet(viewsets.ViewSet):
         data = {"total_beds": total, "icu_total": icu_total, "occupied_beds": occ, "icu_occupied": icu}
         Hospital.objects.filter(pk=h.pk).update(**data)
         return Response(data)
+
+    def update_name(self, request):
+        h = self._hospital(request)
+        if not h:
+            return self._none()
+
+        name = str(request.data.get("name", "")).strip()
+        if len(name) < 2 or len(name) > 255:
+            return Response(
+                {"detail": "Hospital name must be between 2 and 255 characters."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        Hospital.objects.filter(pk=h.pk).update(name=name)
+        return Response({"name": name})
