@@ -3,6 +3,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
+  }
+}
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 const CURRENCY = "INR";
 const LOCALE = "en-IN";
@@ -37,6 +43,7 @@ type InsClaim = {
   approved_amount: number | null;
   insurer_status: string;
   payment_status: string;
+  payment_reference: string;
   documents: { id: number; doc_type: string; url: string }[];
 };
 
@@ -188,6 +195,7 @@ export default function ProviderDashboard() {
   const [claimView, setClaimView] = useState<"review" | "payment" | "all">(
     "review",
   );
+  const [payingClaimId, setPayingClaimId] = useState<number | null>(null);
 
   const loadStats = useCallback(
     async (p: Period) => {
@@ -365,13 +373,94 @@ export default function ProviderDashboard() {
     void claimAction(id, "decide", { decision: "reject", note });
   }
 
-  function pay(id: number) {
-    const reference = window.prompt(
-      "Payment reference (for example the UTR number)",
-    );
+  async function payWithRazorpay(c: InsClaim) {
+    setError("");
+    setNotice("");
+    setPayingClaimId(c.id);
 
-    if (reference) {
-      void claimAction(id, "pay", { reference });
+    try {
+      const orderRes = await fetch(
+        `${API_URL}/api/insurance/provider/claims/${c.id}/pay-order/`,
+        {
+          method: "POST",
+          headers: authHeaders(),
+        },
+      );
+
+      if (orderRes.status === 401) {
+        sessionStorage.clear();
+        router.replace("/login");
+        return;
+      }
+
+      const orderData = await orderRes.json().catch(() => ({}));
+      if (!orderRes.ok) {
+        setError(errorText(orderData, "Could not start Razorpay payment."));
+        setPayingClaimId(null);
+        return;
+      }
+
+      if (!window.Razorpay) {
+        setError(
+          "Razorpay checkout failed to load. Please refresh and try again.",
+        );
+        setPayingClaimId(null);
+        return;
+      }
+
+      const rzp = new window.Razorpay({
+        key: orderData.razorpay_key_id,
+        amount: orderData.amount,
+        currency: orderData.currency,
+        name: stats?.insurer || "Hospitality",
+        description: `Claim #${c.id} — ${c.hospital_name} (${c.procedure})`,
+        order_id: orderData.order_id,
+        modal: {
+          ondismiss: () => setPayingClaimId(null),
+        },
+        handler: async (response: {
+          razorpay_order_id: string;
+          razorpay_payment_id: string;
+          razorpay_signature: string;
+        }) => {
+          try {
+            const verifyRes = await fetch(
+              `${API_URL}/api/insurance/provider/claims/${c.id}/pay-verify/`,
+              {
+                method: "POST",
+                headers: authHeaders(),
+                body: JSON.stringify(response),
+              },
+            );
+
+            if (verifyRes.status === 401) {
+              sessionStorage.clear();
+              router.replace("/login");
+              return;
+            }
+
+            const verifyData = await verifyRes.json().catch(() => ({}));
+            if (!verifyRes.ok) {
+              setError(errorText(verifyData, "Payment verification failed."));
+              return;
+            }
+
+            setNotice(
+              `Claim #${c.id} paid via Razorpay (${response.razorpay_payment_id}).`,
+            );
+            await loadClaims();
+            await loadStats(period);
+          } catch {
+            setError("Network error while verifying payment.");
+          } finally {
+            setPayingClaimId(null);
+          }
+        },
+      });
+      rzp.open();
+    } catch {
+      setError("Network error. Could not start Razorpay payment.");
+      setPayingClaimId(null);
     }
   }
 
@@ -868,16 +957,19 @@ export default function ProviderDashboard() {
                     {c.insurer_status === "approved" &&
                       c.payment_status === "processing" && (
                         <button
-                          onClick={() => pay(c.id)}
-                          className="bg-blue-600 text-white rounded px-3 py-1.5 text-sm hover:bg-blue-700"
+                          onClick={() => void payWithRazorpay(c)}
+                          disabled={payingClaimId === c.id}
+                          className="bg-blue-600 text-white rounded px-3 py-1.5 text-sm hover:bg-blue-700 disabled:opacity-50"
                         >
-                          Mark paid
+                          {payingClaimId === c.id
+                            ? "Opening Razorpay..."
+                            : "Pay with Razorpay"}
                         </button>
                       )}
 
                     {c.payment_status === "paid" && (
                       <span className="text-xs px-2 py-1 rounded bg-green-50 text-green-700">
-                        Paid
+                        Paid{c.payment_reference ? ` · ${c.payment_reference}` : ""}
                       </span>
                     )}
 

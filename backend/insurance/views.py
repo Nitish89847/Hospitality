@@ -700,7 +700,128 @@ def provider_claim_pay(request, pk):
     return Response({"id": p.id, "payment_status": "paid"})
 
 
+@api_view(["POST"])
+@permission_classes([IsInsuranceProvider])
+def provider_claim_pay_order(request, pk):
+    insurer = get_insurer(request.user)
+    if not insurer:
+        return no_insurer()
 
+    try:
+        p = PreAuthorization.objects.select_related("policy", "hospital").get(
+            pk=pk, policy__plan__insurer=insurer
+        )
+    except PreAuthorization.DoesNotExist:
+        return Response({"detail": "Claim not found."}, status=404)
+
+    if p.insurer_status != "approved" or p.payment_status != "processing":
+        return Response({"detail": "This claim is not ready for payment."}, status=400)
+
+    if not p.approved_amount or p.approved_amount <= 0:
+        return Response({"detail": "Invalid approved amount."}, status=400)
+
+    if not settings.RAZORPAY_KEY_ID or not settings.RAZORPAY_KEY_SECRET:
+        return Response(
+            {"detail": "Razorpay keys are not configured on the server."},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+    client = razorpay.Client(
+        auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET)
+    )
+    amount_paise = int((p.approved_amount * 100).to_integral_value())
+
+    try:
+        order = client.order.create({
+            "amount": amount_paise,
+            "currency": "INR",
+            "payment_capture": 1,
+            "notes": {
+                "claim_id": str(p.id),
+                "hospital_name": p.hospital.name[:100],
+                "insurer_id": str(insurer.id),
+            },
+        })
+    except razorpay.errors.BadRequestError as exc:
+        return Response(
+            {"detail": f"Razorpay error: {exc}"},
+            status=status.HTTP_502_BAD_GATEWAY,
+        )
+
+    # Save order id temporarily so pay-verify matches this exact claim (no migration needed)
+    p.payment_reference = order["id"]
+    p.save(update_fields=["payment_reference"])
+
+    return Response({
+        "order_id": order["id"],
+        "amount": order["amount"],
+        "currency": order["currency"],
+        "razorpay_key_id": settings.RAZORPAY_KEY_ID,
+    })
+
+
+@api_view(["POST"])
+@permission_classes([IsInsuranceProvider])
+def provider_claim_pay_verify(request, pk):
+    insurer = get_insurer(request.user)
+    if not insurer:
+        return no_insurer()
+
+    order_id = str(request.data.get("razorpay_order_id", "")).strip()
+    payment_id = str(request.data.get("razorpay_payment_id", "")).strip()
+    signature = str(request.data.get("razorpay_signature", "")).strip()
+
+    if not (order_id and payment_id and signature):
+        return Response(
+            {"detail": "Missing Razorpay payment confirmation fields."},
+            status=400,
+        )
+
+    client = razorpay.Client(
+        auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET)
+    )
+    try:
+        client.utility.verify_payment_signature({
+            "razorpay_order_id": order_id,
+            "razorpay_payment_id": payment_id,
+            "razorpay_signature": signature,
+        })
+    except razorpay.errors.SignatureVerificationError:
+        return Response(
+            {"detail": "Payment signature verification failed."},
+            status=400,
+        )
+
+    with transaction.atomic():
+        try:
+            p = (
+                PreAuthorization.objects.select_for_update()
+                .select_related("policy")
+                .get(pk=pk, policy__plan__insurer=insurer)
+            )
+        except PreAuthorization.DoesNotExist:
+            return Response({"detail": "Claim not found."}, status=404)
+
+        if p.insurer_status != "approved" or p.payment_status != "processing":
+            return Response({"detail": "This claim is not ready for payment."}, status=400)
+
+        if p.payment_reference and p.payment_reference != order_id:
+            return Response(
+                {"detail": "Order ID does not match this claim."},
+                status=400,
+            )
+
+        p.payment_status = "paid"
+        p.payment_reference = payment_id
+        p.paid_at = timezone.now()
+        p.save(update_fields=["payment_status", "payment_reference", "paid_at"])
+        Claim.objects.create(policy=p.policy, amount=p.approved_amount, status="paid")
+
+    return Response({
+        "id": p.id,
+        "payment_status": "paid",
+        "payment_reference": payment_id,
+    })
 
 @api_view(["GET"])
 @permission_classes([IsInsuranceProvider])

@@ -1,4 +1,4 @@
-from .views import InsurerViewSet, provider_claim_pay, provider_plans, provider_stats, register_policy
+from .views import InsurerViewSet, provider_claim_pay, provider_claim_pay_verify, provider_plans, provider_stats, register_policy, provider_claim_pay_order
 from django.urls import path
 from .views import HospitalViewSet
 from .views import provider_claims, provider_claim_decide
@@ -61,4 +61,7 @@ urlpatterns = [
     path("provider/applications/<int:pk>/decide/", provider_application_decide, name="provider-application-decide"),
 
     path("insurers/claims/<int:claim_id>/reapply/", reapply_claim, name="claim-reapply"),
+
+    path("provider/claims/<int:pk>/pay-order/", provider_claim_pay_order, name="provider-claim-pay-order"),
+    path("provider/claims/<int:pk>/pay-verify/", provider_claim_pay_verify, name="provider-claim-pay-verify"),
 ]
