@@ -60,6 +60,8 @@ type ClaimDoc = {
 
 type Claim = {
   id: number;
+  policy_id: number;
+  hospital_id: number;
   hospital_name: string;
   insurer_name: string;
   plan_name: string;
@@ -68,6 +70,7 @@ type Claim = {
   estimated_amount: number;
   approved_amount: number | null;
   stage: string;
+  resubmitted: boolean;
   hospital_note: string;
   insurer_note: string;
   payment_status: string;
@@ -289,6 +292,7 @@ export default function PatientDashboard() {
   const [hospitals, setHospitals] = useState<HospitalOption[]>([]);
 
   const [showClaim, setShowClaim] = useState(false);
+  const [reapplyClaim, setReapplyClaim] = useState<Claim | null>(null);
   const [cPolicy, setCPolicy] = useState("");
   const [cHospital, setCHospital] = useState("");
   const [cProc, setCProc] = useState("");
@@ -303,6 +307,9 @@ export default function PatientDashboard() {
 
   const [cError, setCError] = useState("");
   const [cSaving, setCSaving] = useState(false);
+
+  const existingDocCount = reapplyClaim?.documents.length ?? 0;
+  const maxNewDocs = Math.max(0, 10 - existingDocCount);
 
   const enrolledPlans = useMemo(
     () =>
@@ -621,7 +628,13 @@ export default function PatientDashboard() {
     }
   }, [status]);
 
+  function closeClaimModal() {
+    setShowClaim(false);
+    setReapplyClaim(null);
+  }
+
   async function openClaim() {
+    setReapplyClaim(null);
     setCPolicy("");
     setCHospital("");
     setCPackage("");
@@ -650,6 +663,62 @@ export default function PatientDashboard() {
         setHospitals(await res.json());
       } else {
         setCError("Could not load hospitals. Please close and try again.");
+      }
+    } catch {
+      setCError("Could not load hospitals. Check your connection.");
+    }
+  }
+
+  async function openReapplyClaim(c: Claim) {
+    setReapplyClaim(c);
+    setCPolicy(c.policy_id != null ? String(c.policy_id) : "");
+    setCHospital(c.hospital_id != null ? String(c.hospital_id) : "");
+    setCPackage("other");
+    setPackages([]);
+    setCProc(c.procedure);
+    setCAmount(String(c.estimated_amount));
+    setCDesc(c.description || "");
+    setCDocs(c.documents.length < 10 ? [{ type: "bill", file: null }] : []);
+    setCError("");
+    setShowClaim(true);
+
+    try {
+      const requests: Promise<Response>[] = [
+        fetchWithAuth(
+          `${API_URL}/api/insurance/insurers/claim-hospitals/`,
+          {},
+          true
+        ),
+      ];
+      if (c.hospital_id != null) {
+        requests.push(
+          fetchWithAuth(
+            `${API_URL}/api/insurance/insurers/claim-packages/?hospital_id=${encodeURIComponent(String(c.hospital_id))}`,
+            {},
+            true
+          )
+        );
+      }
+
+      const [hRes, pRes] = await Promise.all(requests);
+
+      if (hRes.status === 401 || pRes?.status === 401) {
+        sessionStorage.clear();
+        router.replace("/login");
+        return;
+      }
+
+      if (hRes.ok) {
+        setHospitals(await hRes.json());
+      } else {
+        setCError("Could not load hospitals. Please close and try again.");
+      }
+
+      if (pRes && pRes.ok) {
+        const list: PackageOption[] = await pRes.json();
+        setPackages(list);
+        const matched = list.find((p) => p.name === c.procedure);
+        setCPackage(matched ? String(matched.id) : "other");
       }
     } catch {
       setCError("Could not load hospitals. Check your connection.");
@@ -692,8 +761,11 @@ export default function PatientDashboard() {
     }
 
     const picked = cDocs.filter((d) => d.file);
+    const hasExistingDocs = Boolean(
+      reapplyClaim && reapplyClaim.documents.length > 0
+    );
 
-    if (picked.length === 0) {
+    if (picked.length === 0 && !hasExistingDocs) {
       setCError("Attach at least one document.");
       return;
     }
@@ -718,8 +790,8 @@ export default function PatientDashboard() {
       }
     }
 
-    if (picked.length > 10) {
-      setCError("You can upload a maximum of 10 documents.");
+    if (existingDocCount + picked.length > 10) {
+      setCError("You can have at most 10 documents on a claim.");
       return;
     }
 
@@ -755,11 +827,16 @@ export default function PatientDashboard() {
       fd.append("doc_types", d.type);
     });
 
+    const isReapply = Boolean(reapplyClaim);
+    const endpoint = reapplyClaim
+      ? `${API_URL}/api/insurance/insurers/claims/${reapplyClaim.id}/reapply/`
+      : `${API_URL}/api/insurance/insurers/claims/`;
+
     setCSaving(true);
 
     try {
       const res = await fetchWithAuth(
-        `${API_URL}/api/insurance/insurers/claims/`,
+        endpoint,
         {
           method: "POST",
           body: fd,
@@ -773,22 +850,30 @@ export default function PatientDashboard() {
         return;
       }
 
-      const data = await res.json().catch(() => ({}));
+      const data = (await res.json().catch(() => ({}))) as Record<
+        string,
+        unknown
+      >;
 
       if (!res.ok) {
         setCError(
-          typeof data.detail === "string"
-            ? data.detail
-            : "Could not submit the claim."
+          formatApiError(
+            data,
+            isReapply
+              ? "Could not resubmit the claim."
+              : "Could not submit the claim."
+          )
         );
         return;
       }
 
-      setShowClaim(false);
+      closeClaimModal();
 
       setMessage({
         type: "success",
-        text: "Claim submitted. The hospital will review it first.",
+        text: isReapply
+          ? "Claim resubmitted. The hospital will review it first."
+          : "Claim submitted. The hospital will review it first.",
       });
 
       await loadClaims();
@@ -1040,6 +1125,11 @@ export default function PatientDashboard() {
                     <div>
                       <p className="font-semibold text-gray-900">
                         {c.procedure}
+                        {c.resubmitted && (
+                          <span className="ml-2 text-xs font-normal px-2 py-0.5 rounded bg-amber-50 text-amber-700">
+                            Resubmitted
+                          </span>
+                        )}
                       </p>
 
                       <p className="text-sm text-gray-600">
@@ -1102,6 +1192,20 @@ export default function PatientDashboard() {
                           {DOC_LABELS[d.doc_type] || d.doc_type}
                         </a>
                       ))}
+                    </div>
+                  )}
+
+                  {(c.stage === "rejected_hospital" ||
+                    c.stage === "rejected_insurer") && (
+                    <div className="mt-3 flex justify-end">
+                      <button
+                        type="button"
+                        disabled={!hasClaimablePolicy}
+                        onClick={() => void openReapplyClaim(c)}
+                        className="bg-blue-600 text-white rounded px-3 py-1.5 text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
+                      >
+                        Reapply
+                      </button>
                     </div>
                   )}
                 </div>
@@ -1302,13 +1406,13 @@ export default function PatientDashboard() {
         )}
       </div>
 
-      {/* Submit a claim modal */}
+      {/* Submit / reapply claim modal */}
       {showClaim && (
         <div
           className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50 overflow-y-auto"
           onClick={(e) => {
             if (e.target === e.currentTarget && !cSaving) {
-              setShowClaim(false);
+              closeClaimModal();
             }
           }}
         >
@@ -1321,8 +1425,20 @@ export default function PatientDashboard() {
               id="claim-modal-title"
               className="text-lg font-semibold text-gray-900 mb-4"
             >
-              Submit a claim
+              {reapplyClaim ? "Reapply rejected claim" : "Submit a claim"}
             </h2>
+
+            {reapplyClaim &&
+              (reapplyClaim.hospital_note || reapplyClaim.insurer_note) && (
+                <div className="mb-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                  <p className="font-medium">Previous rejection reason</p>
+                  <p>
+                    {reapplyClaim.stage === "rejected_insurer"
+                      ? reapplyClaim.insurer_note
+                      : reapplyClaim.hospital_note}
+                  </p>
+                </div>
+              )}
 
             {cError && (
               <p
@@ -1469,6 +1585,16 @@ export default function PatientDashboard() {
               Documents (PDF, JPG or PNG, max 5 MB each)
             </p>
 
+            {reapplyClaim && existingDocCount > 0 && (
+              <p className="text-xs text-gray-600 mb-2">
+                {existingDocCount} existing document
+                {existingDocCount > 1 ? "s" : ""} will be kept.
+                {maxNewDocs > 0
+                  ? ` You can optionally attach up to ${maxNewDocs} more.`
+                  : " Maximum of 10 documents reached."}
+              </p>
+            )}
+
             {cDocs.map((d, i) => (
               <div
                 key={i}
@@ -1531,7 +1657,7 @@ export default function PatientDashboard() {
               </div>
             ))}
 
-            {cDocs.length < 10 && (
+            {cDocs.length < maxNewDocs && (
               <button
                 type="button"
                 onClick={() =>
@@ -1550,7 +1676,7 @@ export default function PatientDashboard() {
               <button
                 type="button"
                 disabled={cSaving}
-                onClick={() => setShowClaim(false)}
+                onClick={closeClaimModal}
                 className="border rounded px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
               >
                 Cancel
@@ -1561,7 +1687,11 @@ export default function PatientDashboard() {
                 disabled={cSaving || hospitals.length === 0}
                 className="bg-blue-600 text-white rounded px-4 py-2 text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
               >
-                {cSaving ? "Submitting..." : "Submit claim"}
+                {cSaving
+                  ? "Submitting..."
+                  : reapplyClaim
+                    ? "Resubmit claim"
+                    : "Submit claim"}
               </button>
             </div>
           </form>

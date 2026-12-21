@@ -56,6 +56,7 @@ class InsurerViewSet(viewsets.ReadOnlyModelViewSet):
         "claim_packages": ("patient",),
         "enroll_order": ("patient",),
         "enroll_verify": ("patient",),
+        "reapply_claim": ("patient",),
     }
 
     def get_queryset(self):
@@ -280,6 +281,76 @@ class InsurerViewSet(viewsets.ReadOnlyModelViewSet):
             for p in packages
         ])
 
+    def _parse_claim_payload(self, request, require_files=True):
+        def bad(msg):
+            return None, Response({"detail": msg}, status=400)
+
+        try:
+            policy = Policy.objects.select_related("plan").get(
+                pk=request.data.get("policy_id"),
+                owner=request.user,
+                status="active",
+                is_active=True,
+            )
+        except (Policy.DoesNotExist, ValueError, TypeError):
+            return bad("Choose one of your active policies.")
+
+        if policy.waiting_period_ends_at and timezone.now() < policy.waiting_period_ends_at:
+            ends_str = timezone.localtime(policy.waiting_period_ends_at).strftime("%d %b %Y")
+            return bad(
+                f"This policy is in its waiting period until {ends_str}. Claims cannot be filed before then."
+            )
+
+        try:
+            hospital = Hospital.objects.get(pk=request.data.get("hospital_id"), user__isnull=False)
+        except (Hospital.DoesNotExist, ValueError, TypeError):
+            return bad("Choose a hospital that is registered on the platform.")
+
+        package_id = request.data.get("package_id")
+        if package_id:
+            try:
+                pkg = CarePackage.objects.get(pk=package_id, hospital=hospital, is_active=True)
+            except (CarePackage.DoesNotExist, ValueError, TypeError):
+                return bad("That package is not available at this hospital.")
+            procedure = pkg.name
+            amount_raw = pkg.price
+        else:
+            procedure = (request.data.get("procedure") or "").strip()
+            amount_raw = request.data.get("estimated_amount")
+            if not procedure:
+                return bad("Procedure is required.")
+
+        try:
+            amount = Decimal(str(amount_raw))
+        except Exception:
+            return bad("Enter a valid estimated amount.")
+        if not amount.is_finite() or amount <= 0:
+            return bad("Estimated amount must be greater than 0.")
+        if amount > policy.plan.sum_insured:
+            return bad("Amount exceeds the sum insured of this policy.")
+
+        files = request.FILES.getlist("documents")
+        types = request.data.getlist("doc_types") if hasattr(request.data, "getlist") else []
+        if require_files and not files:
+            return bad("Upload at least one supporting document.")
+        if len(files) > 10:
+            return bad("You can upload at most 10 documents.")
+        for f in files:
+            if os.path.splitext(f.name)[1].lower() not in (".pdf", ".jpg", ".jpeg", ".png"):
+                return bad(f"{f.name}: only PDF, JPG and PNG files are allowed.")
+            if f.size > 5 * 1024 * 1024:
+                return bad(f"{f.name}: files must be under 5 MB.")
+
+        return {
+            "policy": policy,
+            "hospital": hospital,
+            "procedure": procedure,
+            "amount": amount,
+            "description": (request.data.get("description") or "").strip(),
+            "files": files,
+            "types": types,
+        }, None
+
     @action(detail=False, methods=["get", "post"], url_path="claims")
     def claims(self, request):
         if request.method == "GET":
@@ -293,76 +364,76 @@ class InsurerViewSet(viewsets.ReadOnlyModelViewSet):
                 PatientClaimSerializer(qs, many=True, context={"request": request}).data
             )
 
-        def bad(msg):
-            return Response({"detail": msg}, status=400)
-
-        try:
-            policy = Policy.objects.select_related("plan").get(
-                pk=request.data.get("policy_id"), owner=request.user, status="active", is_active=True
-            )
-        except (Policy.DoesNotExist, ValueError, TypeError):
-            return bad("Choose one of your active policies.")
-
-        if policy.waiting_period_ends_at and timezone.now() < policy.waiting_period_ends_at:
-            ends_str = timezone.localtime(policy.waiting_period_ends_at).strftime("%d %b %Y")
-            return bad(
-                f"This policy is in its waiting period until {ends_str}. Claims cannot be filed before then."
-            )
-        try:
-            hospital = Hospital.objects.get(pk=request.data.get("hospital_id"), user__isnull=False)
-        except (Hospital.DoesNotExist, ValueError, TypeError):
-            return bad("Choose a hospital that is registered on the platform.")
-
-        package_id = request.data.get("package_id")
-        if package_id:
-            # package chosen: name and price come from the hospital, never from the client
-            try:
-                pkg = CarePackage.objects.get(pk=package_id, hospital=hospital, is_active=True)
-            except (CarePackage.DoesNotExist, ValueError, TypeError):
-                return bad("That package is not available at this hospital.")
-            procedure = pkg.name
-            amount_raw = pkg.price
-        else:
-            procedure = (request.data.get("procedure") or "").strip()
-            amount_raw = request.data.get("estimated_amount")
-            if not procedure:
-                return bad("Procedure is required.")
-        try:
-            amount = Decimal(str(amount_raw))
-        except Exception:
-            return bad("Enter a valid estimated amount.")
-        if not amount.is_finite() or amount <= 0:
-            return bad("Estimated amount must be greater than 0.")
-        if amount > policy.plan.sum_insured:
-            return bad("Amount exceeds the sum insured of this policy.")
-
-        files = request.FILES.getlist("documents")
-        types = request.data.getlist("doc_types") if hasattr(request.data, "getlist") else []
-        if not files:
-            return bad("Upload at least one supporting document.")
-        if len(files) > 10:
-            return bad("You can upload at most 10 documents.")
-        for f in files:
-            if os.path.splitext(f.name)[1].lower() not in (".pdf", ".jpg", ".jpeg", ".png"):
-                return bad(f"{f.name}: only PDF, JPG and PNG files are allowed.")
-            if f.size > 5 * 1024 * 1024:
-                return bad(f"{f.name}: files must be under 5 MB.")
+        parsed, err = self._parse_claim_payload(request, require_files=True)
+        if err:
+            return err
 
         valid = {c[0] for c in ClaimDocument.DOC_TYPES}
         with transaction.atomic():
             claim = PreAuthorization.objects.create(
-                hospital=hospital, policy=policy, procedure=procedure,
-                estimated_amount=amount,
-                description=(request.data.get("description") or "").strip(),
+                hospital=parsed["hospital"],
+                policy=parsed["policy"],
+                procedure=parsed["procedure"],
+                estimated_amount=parsed["amount"],
+                description=parsed["description"],
             )
-            for i, f in enumerate(files):
-                t = types[i] if i < len(types) and types[i] in valid else "other"
+            for i, f in enumerate(parsed["files"]):
+                t = parsed["types"][i] if i < len(parsed["types"]) and parsed["types"][i] in valid else "other"
                 ClaimDocument.objects.create(preauth=claim, doc_type=t, file=f)
-
 
         return Response(
             PatientClaimSerializer(claim, context={"request": request}).data,
             status=status.HTTP_201_CREATED,
+        )
+
+    @action(detail=False, methods=["post"], url_path=r"claims/(?P<claim_id>\d+)/reapply")
+    def reapply_claim(self, request, claim_id=None):
+        try:
+            claim = PreAuthorization.objects.select_related("policy__plan", "hospital").prefetch_related("documents").get(
+                pk=claim_id, policy__owner=request.user
+            )
+        except (PreAuthorization.DoesNotExist, ValueError, TypeError):
+            return Response({"detail": "Claim not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        if claim.status != "rejected" and claim.insurer_status != "rejected":
+            return Response(
+                {"detail": "Only rejected claims can be reapplied."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        has_existing_docs = claim.documents.exists()
+        parsed, err = self._parse_claim_payload(request, require_files=not has_existing_docs)
+        if err:
+            return err
+
+        valid = {c[0] for c in ClaimDocument.DOC_TYPES}
+        with transaction.atomic():
+            claim.policy = parsed["policy"]
+            claim.hospital = parsed["hospital"]
+            claim.procedure = parsed["procedure"]
+            claim.estimated_amount = parsed["amount"]
+            claim.description = parsed["description"]
+            claim.approved_amount = None
+            claim.status = "pending"
+            claim.hospital_note = ""
+            claim.decided_at = None
+            claim.insurer_status = "not_sent"
+            claim.insurer_note = ""
+            claim.insurer_decided_at = None
+            claim.payment_status = "unpaid"
+            claim.payment_reference = ""
+            claim.paid_at = None
+            claim.resubmitted = True
+            claim.requested_at = timezone.now()
+            claim.save()
+
+            for i, f in enumerate(parsed["files"]):
+                t = parsed["types"][i] if i < len(parsed["types"]) and parsed["types"][i] in valid else "other"
+                ClaimDocument.objects.create(preauth=claim, doc_type=t, file=f)
+
+        return Response(
+            PatientClaimSerializer(claim, context={"request": request}).data,
+            status=status.HTTP_200_OK,
         )
 
 
@@ -627,6 +698,9 @@ def provider_claim_pay(request, pk):
         p.save()
         Claim.objects.create(policy=p.policy, amount=p.approved_amount, status="paid")  # feeds the loss ratio
     return Response({"id": p.id, "payment_status": "paid"})
+
+
+
 
 @api_view(["GET"])
 @permission_classes([IsInsuranceProvider])

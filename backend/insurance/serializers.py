@@ -147,7 +147,7 @@ class PreAuthSerializer(serializers.ModelSerializer):
         fields = [
             "id", "patient", "insurer", "plan", "procedure", "description", "hospital_name",
             "estimated_amount", "approved_amount", "status", "insurer_status",
-            "payment_status", "payment_reference", "requested_at", "documents",
+            "payment_status", "payment_reference", "requested_at", "documents", "resubmitted",
         ]
 
 def claim_stage(p):
@@ -163,6 +163,8 @@ def claim_stage(p):
 
 
 class PatientClaimSerializer(serializers.ModelSerializer):
+    policy_id = serializers.IntegerField(read_only=True)
+    hospital_id = serializers.IntegerField(read_only=True)
     hospital_name = serializers.CharField(source="hospital.name", read_only=True)
     insurer_name = serializers.CharField(source="policy.plan.insurer.name", read_only=True)
     plan_name = serializers.CharField(source="policy.plan.name", read_only=True)
@@ -174,9 +176,10 @@ class PatientClaimSerializer(serializers.ModelSerializer):
     class Meta:
         model = PreAuthorization
         fields = [
-            "id", "hospital_name", "insurer_name", "plan_name", "procedure", "description",
-            "estimated_amount", "approved_amount", "stage", "hospital_note", "insurer_note",
-            "payment_status", "payment_reference", "requested_at", "documents",
+            "id", "policy_id", "hospital_id", "hospital_name", "insurer_name", "plan_name",
+            "procedure", "description", "estimated_amount", "approved_amount", "stage",
+            "resubmitted", "hospital_note", "insurer_note", "payment_status",
+            "payment_reference", "requested_at", "documents",
         ]
         read_only_fields = fields
 

@@ -28,6 +28,8 @@ claim_packages = InsurerViewSet.as_view({"get": "claim_packages"})
 insurer_enroll_order = InsurerViewSet.as_view({"post": "enroll_order"})
 insurer_enroll_verify = InsurerViewSet.as_view({"post": "enroll_verify"})
 
+reapply_claim = InsurerViewSet.as_view({"post": "reapply_claim"})
+
 urlpatterns = [
     path("insurers/", insurer_list, name="insurer-list"),
     path("insurers/my-policies/", my_policies, name="my-policies"),
@@ -57,4 +59,6 @@ urlpatterns = [
 
     path("provider/applications/", provider_applications, name="provider-applications"),
     path("provider/applications/<int:pk>/decide/", provider_application_decide, name="provider-application-decide"),
+
+    path("insurers/claims/<int:claim_id>/reapply/", reapply_claim, name="claim-reapply"),
 ]
