@@ -8,7 +8,7 @@ class PolicyPlanSerializer(serializers.ModelSerializer):
     class Meta:
         model = PolicyPlan
         fields = [
-            "id", "name", "scheme_type", "sum_insured", "room_eligibility",
+            "id", "name", "scheme_type", "sum_insured", "annual_premium", "room_eligibility",
             "covered_procedures", "exclusions", "co_pay_percent",
         ]
 
@@ -21,18 +21,78 @@ class InsurerSerializer(serializers.ModelSerializer):
         fields = ["id", "name", "insurer_type", "plans"]
 
 
+
+
+from django.utils import timezone
+from .models import PolicyApplication
+
+ALLOWED_CONDITIONS = {
+    "Diabetes",
+    "High blood pressure",
+    "Heart disease",
+    "Asthma or respiratory disease",
+    "Thyroid disorder",
+    "Kidney disease",
+    "Cancer",
+    "Other",
+}
+
+class PolicyApplicationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PolicyApplication
+        fields = [
+            "full_name", "date_of_birth", "gender", "mobile_number",
+            "email", "residential_address",
+            "has_preexisting_disease", "preexisting_conditions",
+            "approximate_diagnosis_date",
+            "currently_on_medication", "medication_details",
+        ]
+
+    def validate(self, attrs):
+        if attrs.get("has_preexisting_disease"):
+            conditions = attrs.get("preexisting_conditions") or []
+            if not conditions:
+                raise serializers.ValidationError(
+                    {"preexisting_conditions": "Select at least one applicable condition."}
+                )
+            invalid = [c for c in conditions if c not in ALLOWED_CONDITIONS]
+            if invalid:
+                raise serializers.ValidationError(
+                    {"preexisting_conditions": f"Invalid conditions: {', '.join(invalid)}"}
+                )
+        else:
+            attrs["preexisting_conditions"] = []
+            attrs["approximate_diagnosis_date"] = None
+
+        if not attrs.get("currently_on_medication"):
+            attrs["medication_details"] = ""
+        return attrs
+
+
 class PolicySerializer(serializers.ModelSerializer):
+    owner_username = serializers.CharField(source="owner.username", read_only=True)
     insurer_id = serializers.IntegerField(source="plan.insurer_id", read_only=True)
     insurer_name = serializers.CharField(source="plan.insurer.name", read_only=True)
     plan = PolicyPlanSerializer(read_only=True)
+    application = PolicyApplicationSerializer(read_only=True)
+    can_claim = serializers.SerializerMethodField()
 
     class Meta:
         model = Policy
         fields = [
-            "id", "policy_number", "insurer_id", "insurer_name",
-            "plan", "is_active", "created_at",
+            "id", "owner_username", "policy_number", "insurer_id", "insurer_name", "plan",
+            "status", "is_active", "premium", "payment_method", "payment_status",
+            "razorpay_payment_id", "waiting_period_days", "waiting_period_ends_at",
+            "provider_note", "approved_at", "can_claim", "application", "created_at",
         ]
         read_only_fields = fields
+
+    def get_can_claim(self, obj):
+        if obj.status != "active" or not obj.is_active:
+            return False
+        if obj.waiting_period_ends_at and timezone.now() < obj.waiting_period_ends_at:
+            return False
+        return True
 
 
 class RegisterPolicySerializer(serializers.Serializer):

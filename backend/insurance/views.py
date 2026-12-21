@@ -26,9 +26,12 @@ from .serializers import PatientClaimSerializer
 
 
 from .serializers import (
-    InsurerSerializer, PatientClaimSerializer, PolicySerializer,
-    PreAuthSerializer, RegisterPolicySerializer,
+    InsurerSerializer, PatientClaimSerializer, PolicyApplicationSerializer,
+    PolicySerializer, PreAuthSerializer, RegisterPolicySerializer,
 )
+
+import razorpay
+from django.conf import settings
 
 
 #patient API
@@ -51,6 +54,8 @@ class InsurerViewSet(viewsets.ReadOnlyModelViewSet):
         "claims": ("patient",),
         "claim_hospitals": ("patient",),
         "claim_packages": ("patient",),
+        "enroll_order": ("patient",),
+        "enroll_verify": ("patient",),
     }
 
     def get_queryset(self):
@@ -90,6 +95,130 @@ class InsurerViewSet(viewsets.ReadOnlyModelViewSet):
             policy = Policy.objects.create(owner=request.user, plan=plan, premium=plan.annual_premium)
         return Response(PolicySerializer(policy).data, status=status.HTTP_201_CREATED)
 
+    def _validate_enrollment_request(self, request, insurer):
+        plan_id = request.data.get("plan_id")
+        try:
+            plan = PolicyPlan.objects.get(pk=plan_id, insurer=insurer, is_active=True)
+        except (PolicyPlan.DoesNotExist, ValueError, TypeError):
+            return None, None, None, Response(
+                {"detail": "Plan not found for this insurer."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        if Policy.objects.filter(
+            owner=request.user, plan=plan, status__in=["pending", "active"]
+        ).exists():
+            return None, None, None, Response(
+                {"detail": "You already have a pending or active policy for this plan."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        payment_method = (request.data.get("payment_method") or "").strip().lower()
+        if plan.annual_premium > 0 and payment_method not in ("upi", "card", "netbanking"):
+            return None, None, None, Response(
+                {"detail": "Choose a valid payment method: upi, card, or netbanking."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        app_data = request.data.get("application")
+        if not isinstance(app_data, dict):
+            return None, None, None, Response(
+                {"detail": "Enrollment application details are required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        app_serializer = PolicyApplicationSerializer(data=app_data)
+        app_serializer.is_valid(raise_exception=True)
+        return plan, payment_method, app_serializer, None
+
+    @action(detail=True, methods=["post"], url_path="enroll-order")
+    def enroll_order(self, request, pk=None):
+        insurer = self.get_object()
+        plan, _, _, err = self._validate_enrollment_request(request, insurer)
+        if err:
+            return err
+
+        if plan.annual_premium <= 0:
+            return Response({"requires_payment": False})
+
+        client = razorpay.Client(
+            auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET)
+        )
+        amount_paise = int(plan.annual_premium * 100)
+        order = client.order.create({
+            "amount": amount_paise,
+            "currency": "INR",
+            "payment_capture": 1,
+            "notes": {
+                "user_id": str(request.user.id),
+                "plan_id": str(plan.id),
+            },
+        })
+        return Response({
+            "requires_payment": True,
+            "order_id": order["id"],
+            "amount": order["amount"],
+            "currency": order["currency"],
+            "razorpay_key_id": settings.RAZORPAY_KEY_ID,
+        })
+
+    @action(detail=True, methods=["post"], url_path="enroll-verify")
+    def enroll_verify(self, request, pk=None):
+        insurer = self.get_object()
+        plan, payment_method, app_serializer, err = self._validate_enrollment_request(
+            request, insurer
+        )
+        if err:
+            return err
+
+        order_id = request.data.get("razorpay_order_id", "")
+        payment_id = request.data.get("razorpay_payment_id", "")
+        signature = request.data.get("razorpay_signature", "")
+
+        if plan.annual_premium > 0:
+            if not (order_id and payment_id and signature):
+                return Response(
+                    {"detail": "Missing Razorpay payment confirmation fields."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            client = razorpay.Client(
+                auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET)
+            )
+            try:
+                client.utility.verify_payment_signature({
+                    "razorpay_order_id": order_id,
+                    "razorpay_payment_id": payment_id,
+                    "razorpay_signature": signature,
+                })
+            except razorpay.errors.SignatureVerificationError:
+                return Response(
+                    {"detail": "Payment signature verification failed."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        try:
+            with transaction.atomic():
+                policy = Policy.objects.create(
+                    owner=request.user,
+                    plan=plan,
+                    premium=plan.annual_premium,
+                    status="pending",
+                    is_active=False,
+                    payment_method=payment_method,
+                    payment_status="paid" if plan.annual_premium > 0 else "unpaid",
+                    razorpay_order_id=order_id,
+                    razorpay_payment_id=payment_id,
+                    paid_at=timezone.now() if plan.annual_premium > 0 else None,
+                )
+                app_serializer.save(policy=policy)
+        except IntegrityError:
+            return Response(
+                {"detail": "You already have a pending or active policy for this plan."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(PolicySerializer(policy).data, status=status.HTTP_201_CREATED)
+
 
 
     @action(detail=False, methods=["get"], url_path="my-policies")
@@ -97,7 +226,7 @@ class InsurerViewSet(viewsets.ReadOnlyModelViewSet):
         # Always filtered by the logged-in user; no user id is accepted from the request
         policies = (
             Policy.objects.filter(owner=request.user)
-            .select_related("plan__insurer")
+            .select_related("plan__insurer", "application")
             .order_by("-created_at")
         )
         return Response(PolicySerializer(policies, many=True).data)
@@ -109,12 +238,18 @@ class InsurerViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=False, methods=["get"], url_path="claim-hospitals")
     def claim_hospitals(self, request):
         names = set(
-            Policy.objects.filter(owner=request.user).values_list("plan__insurer__name", flat=True)
+            Policy.objects.filter(
+                owner=request.user, status="active", is_active=True
+            ).values_list("plan__insurer__name", flat=True)
         )
         hospitals = Hospital.objects.filter(user__isnull=False).order_by("name")
         return Response([
-            {"id": h.id, "name": h.name, "city": h.city,
-             "in_network": any(n in (h.network_insurers or []) for n in names)}
+            {
+                "id": h.id,
+                "name": h.name,
+                "city": h.city,
+                "in_network": any(n in (h.network_insurers or []) for n in names),
+            }
             for h in hospitals
         ])
 
@@ -154,7 +289,9 @@ class InsurerViewSet(viewsets.ReadOnlyModelViewSet):
                 .prefetch_related("documents")
                 .order_by("-requested_at")
             )
-            return Response(PatientClaimSerializer(qs, many=True, context={"request": request}).data)
+            return Response(
+                PatientClaimSerializer(qs, many=True, context={"request": request}).data
+            )
 
         def bad(msg):
             return Response({"detail": msg}, status=400)
@@ -165,6 +302,12 @@ class InsurerViewSet(viewsets.ReadOnlyModelViewSet):
             )
         except (Policy.DoesNotExist, ValueError, TypeError):
             return bad("Choose one of your active policies.")
+
+        if policy.waiting_period_ends_at and timezone.now() < policy.waiting_period_ends_at:
+            ends_str = timezone.localtime(policy.waiting_period_ends_at).strftime("%d %b %Y")
+            return bad(
+                f"This policy is in its waiting period until {ends_str}. Claims cannot be filed before then."
+            )
         try:
             hospital = Hospital.objects.get(pk=request.data.get("hospital_id"), user__isnull=False)
         except (Hospital.DoesNotExist, ValueError, TypeError):
@@ -216,10 +359,12 @@ class InsurerViewSet(viewsets.ReadOnlyModelViewSet):
                 t = types[i] if i < len(types) and types[i] in valid else "other"
                 ClaimDocument.objects.create(preauth=claim, doc_type=t, file=f)
 
+
         return Response(
             PatientClaimSerializer(claim, context={"request": request}).data,
             status=status.HTTP_201_CREATED,
         )
+
 
 
 
@@ -377,6 +522,7 @@ def register_policy(request):
         premium=d.get("premium", d["plan"].annual_premium),
         policy_number=d.get("policy_number", ""),
         status="active",
+        is_active=True,
     )
     return Response(PolicySerializer(policy).data, status=status.HTTP_201_CREATED)
 
@@ -481,6 +627,93 @@ def provider_claim_pay(request, pk):
         p.save()
         Claim.objects.create(policy=p.policy, amount=p.approved_amount, status="paid")  # feeds the loss ratio
     return Response({"id": p.id, "payment_status": "paid"})
+
+@api_view(["GET"])
+@permission_classes([IsInsuranceProvider])
+def provider_applications(request):
+    insurer = get_insurer(request.user)
+    if not insurer:
+        return no_insurer()
+
+    qs = (
+        Policy.objects.filter(plan__insurer=insurer)
+        .select_related("owner", "plan__insurer", "application")
+        .order_by("-created_at")
+    )
+
+    status_filter = request.query_params.get("status", "pending")
+    if status_filter in ("pending", "active", "rejected"):
+        qs = qs.filter(status=status_filter)
+    elif status_filter != "all":
+        return Response(
+            {"detail": "status must be pending, active, rejected, or all."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    return Response(PolicySerializer(qs[:50], many=True).data)
+
+@api_view(["POST"])
+@permission_classes([IsInsuranceProvider])
+def provider_application_decide(request, pk):
+    insurer = get_insurer(request.user)
+    if not insurer:
+        return no_insurer()
+
+    try:
+        policy = Policy.objects.select_related("plan", "owner", "application").get(
+            pk=pk, plan__insurer=insurer
+        )
+    except Policy.DoesNotExist:
+        return Response({"detail": "Application not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    if policy.status != "pending":
+        return Response(
+            {"detail": "This application has already been reviewed."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    decision = request.data.get("decision")
+    note = str(request.data.get("note", "")).strip()[:255]
+
+    if decision == "approve":
+        try:
+            waiting_period_days = int(request.data.get("waiting_period_days", 0))
+        except (TypeError, ValueError):
+            return Response(
+                {"detail": "waiting_period_days must be a whole number."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if waiting_period_days < 0 or waiting_period_days > 3650:
+            return Response(
+                {"detail": "waiting_period_days must be between 0 and 3650."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        now = timezone.now()
+        policy.status = "active"
+        policy.is_active = True
+        policy.waiting_period_days = waiting_period_days
+        policy.waiting_period_ends_at = (
+            now + timedelta(days=waiting_period_days) if waiting_period_days > 0 else None
+        )
+        policy.approved_at = now
+        policy.provider_note = note
+        if not policy.policy_number:
+            policy.policy_number = f"POL-{policy.id:06d}"
+        policy.save()
+    elif decision == "reject":
+        policy.status = "rejected"
+        policy.is_active = False
+        policy.provider_note = note
+        policy.save()
+    else:
+        return Response(
+            {"detail": "decision must be approve or reject."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    return Response(PolicySerializer(policy).data)
 
 
 

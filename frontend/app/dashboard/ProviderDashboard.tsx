@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -17,7 +16,6 @@ type Stats = {
   gross_written_premium: Metric;
   active_policies: Metric;
   pending_underwriting: { value: number };
-  net_loss_ratio: Metric;
 };
 
 type Plan = {
@@ -40,6 +38,35 @@ type InsClaim = {
   insurer_status: string;
   payment_status: string;
   documents: { id: number; doc_type: string; url: string }[];
+};
+
+type PolicyApplicationItem = {
+  id: number;
+  owner_username?: string;
+  policy_number: string;
+  status: "pending" | "active" | "rejected" | "cancelled";
+  premium: string;
+  payment_method: string;
+  payment_status: string;
+  razorpay_payment_id: string;
+  waiting_period_days: number;
+  waiting_period_ends_at: string | null;
+  provider_note: string;
+  created_at: string;
+  plan: { id: number; name: string; scheme_type: string; sum_insured: string };
+  application: {
+    full_name: string;
+    date_of_birth: string;
+    gender: string;
+    mobile_number: string;
+    email: string;
+    residential_address: string;
+    has_preexisting_disease: boolean;
+    preexisting_conditions: string[];
+    approximate_diagnosis_date: string | null;
+    currently_on_medication: boolean;
+    medication_details: string;
+  } | null;
 };
 
 const SCHEMES = [
@@ -77,7 +104,6 @@ const EMPTY = {
   gross_written_premium: { value: 0, change: null as number | null },
   active_policies: { value: 0, change: null as number | null },
   pending_underwriting: { value: 0 },
-  net_loss_ratio: { value: 0, change: null as number | null },
 };
 
 function authHeaders(): HeadersInit {
@@ -151,6 +177,12 @@ export default function ProviderDashboard() {
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
 
+  // Policy applications (underwriting)
+  const [applications, setApplications] = useState<PolicyApplicationItem[]>([]);
+  const [appView, setAppView] = useState<"pending" | "active" | "rejected" | "all">("pending");
+  const [waitingDaysById, setWaitingDaysById] = useState<Record<number, string>>({});
+  const [noteById, setNoteById] = useState<Record<number, string>>({});
+
   // Claims
   const [claims, setClaims] = useState<InsClaim[]>([]);
   const [claimView, setClaimView] = useState<"review" | "payment" | "all">(
@@ -217,6 +249,61 @@ export default function ProviderDashboard() {
   useEffect(() => {
     loadPlans();
   }, [loadPlans]);
+
+  const loadApplications = useCallback(async () => {
+    try {
+      const res = await fetch(
+        `${API_URL}/api/insurance/provider/applications/?status=${appView}`,
+        { headers: authHeaders() },
+      );
+      if (res.ok) setApplications(await res.json());
+    } catch {
+      // Retries when tab changes or page reloads.
+    }
+  }, [appView]);
+
+  useEffect(() => {
+    loadApplications();
+  }, [loadApplications]);
+
+  async function decideApplication(id: number, decision: "approve" | "reject") {
+    const waitingDays = Number(waitingDaysById[id] ?? "30");
+    let note = noteById[id] || "";
+    if (decision === "reject" && !note.trim()) {
+      note = window.prompt("Reason for rejection (shown to the patient)") || "";
+    }
+
+    try {
+      const res = await fetch(
+        `${API_URL}/api/insurance/provider/applications/${id}/decide/`,
+        {
+          method: "POST",
+          headers: authHeaders(),
+          body: JSON.stringify(
+            decision === "approve"
+              ? { decision, waiting_period_days: waitingDays, note }
+              : { decision, note },
+          ),
+        },
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(errorText(data, "Could not update the application."));
+        return;
+      }
+
+      setError("");
+      setNotice(
+        decision === "approve"
+          ? `Application #${id} approved with a ${waitingDays}-day waiting period.`
+          : `Application #${id} rejected.`,
+      );
+      await loadApplications();
+      await loadStats(period);
+    } catch {
+      setError("Network error. Could not update the application.");
+    }
+  }
 
   const loadClaims = useCallback(async () => {
     try {
@@ -414,7 +501,7 @@ export default function ProviderDashboard() {
         )}
 
         <div
-          className={`grid gap-4 sm:grid-cols-2 lg:grid-cols-4 ${
+          className={`grid gap-4 sm:grid-cols-2 lg:grid-cols-3 ${
             loading ? "opacity-60" : ""
           }`}
         >
@@ -461,21 +548,6 @@ export default function ProviderDashboard() {
                 : "All clear"}
             </p>
           </div>
-
-          <div className="bg-white rounded-lg shadow-sm border p-5">
-            <p className="text-sm text-gray-600">Net Loss Ratio</p>
-            <p className="text-2xl font-semibold text-gray-900 mt-2">
-              {view.net_loss_ratio.value.toFixed(1)}%
-            </p>
-            <div className="mt-2">
-              <Change
-                change={view.net_loss_ratio.change}
-                current={view.net_loss_ratio.value}
-                lowerIsBetter
-                unit=" pts"
-              />
-            </div>
-          </div>
         </div>
 
         {stats && (
@@ -513,6 +585,183 @@ export default function ProviderDashboard() {
                 </li>
               ))}
             </ul>
+          )}
+        </section>
+
+        {/* Policy applications (Underwriting) */}
+        <section className="bg-white rounded-lg shadow-sm border mt-8">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 border-b">
+            <h3 className="font-semibold text-gray-900">
+              Policy Applications (Underwriting)
+            </h3>
+
+            <div className="inline-flex self-start rounded border overflow-hidden">
+              {(
+                [
+                  ["pending", "Pending"],
+                  ["active", "Approved"],
+                  ["rejected", "Rejected"],
+                  ["all", "All"],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  onClick={() => setAppView(k)}
+                  className={`px-3 py-1.5 text-sm ${
+                    appView === k
+                      ? "bg-blue-600 text-white"
+                      : "text-gray-700 hover:bg-gray-50"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {applications.length === 0 ? (
+            <p className="p-6 text-sm text-gray-600 text-center">
+              No policy applications here.
+            </p>
+          ) : (
+            <div className="divide-y">
+              {applications.map((app) => {
+                const daysVal = waitingDaysById[app.id] ?? "30";
+                const info = app.application;
+                return (
+                  <div key={app.id} className="p-4 space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
+                      <div>
+                        <p className="font-medium text-gray-900">
+                          {info?.full_name || app.owner_username || `Policy #${app.id}`} —{" "}
+                          {app.plan?.name}
+                        </p>
+                        <p className="text-sm text-gray-600">
+                          Premium {formatMoney(Number(app.premium))} ·{" "}
+                          {app.payment_status === "paid"
+                            ? `Paid (${app.payment_method.toUpperCase()} · ${app.razorpay_payment_id})`
+                            : "Unpaid"}
+                        </p>
+                      </div>
+
+                      <span className="text-xs px-2 py-1 rounded bg-gray-100 text-gray-700 self-start capitalize">
+                        {app.status}
+                        {app.status === "active" && app.waiting_period_days > 0
+                          ? ` · ${app.waiting_period_days}d wait`
+                          : ""}
+                      </span>
+                    </div>
+
+                    {info && (
+                      <div className="grid gap-3 sm:grid-cols-2 text-sm bg-gray-50 rounded p-3">
+                        <div className="space-y-1 text-gray-700">
+                          <p className="font-medium text-gray-900">Personal Info</p>
+                          <p>DOB: {info.date_of_birth} · Gender: {info.gender}</p>
+                          <p>Mobile: {info.mobile_number} · Email: {info.email}</p>
+                          <p>Address: {info.residential_address}</p>
+                        </div>
+
+                        <div className="space-y-1 text-gray-700">
+                          <p className="font-medium text-gray-900">Medical History</p>
+                          <p>
+                            Pre-existing condition:{" "}
+                            {info.has_preexisting_disease
+                              ? info.preexisting_conditions.join(", ")
+                              : "None declared"}
+                          </p>
+                          {info.approximate_diagnosis_date && (
+                            <p>Approx. diagnosis date: {info.approximate_diagnosis_date}</p>
+                          )}
+                          <p>
+                            Current medication/treatment:{" "}
+                            {info.currently_on_medication
+                              ? info.medication_details || "Yes"
+                              : "No"}
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
+                    {app.status === "pending" && (
+                      <div className="flex flex-wrap items-end gap-3 pt-1">
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-1">
+                            Waiting Period (days)
+                          </label>
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="number"
+                              min={0}
+                              max={3650}
+                              value={daysVal}
+                              onChange={(e) =>
+                                setWaitingDaysById((prev) => ({
+                                  ...prev,
+                                  [app.id]: e.target.value,
+                                }))
+                              }
+                              className="w-24 border rounded px-2 py-1.5 text-sm text-gray-900"
+                            />
+                            {["0", "30", "90", "180", "365"].map((preset) => (
+                              <button
+                                key={preset}
+                                type="button"
+                                onClick={() =>
+                                  setWaitingDaysById((prev) => ({
+                                    ...prev,
+                                    [app.id]: preset,
+                                  }))
+                                }
+                                className={`px-2 py-1 text-xs rounded border ${
+                                  daysVal === preset
+                                    ? "bg-blue-50 border-blue-500 text-blue-700"
+                                    : "text-gray-600 hover:bg-gray-50"
+                                }`}
+                              >
+                                {preset}d
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="flex-1 min-w-[180px]">
+                          <label className="block text-xs font-medium text-gray-700 mb-1">
+                            Insurer note (optional)
+                          </label>
+                          <input
+                            type="text"
+                            value={noteById[app.id] || ""}
+                            onChange={(e) =>
+                              setNoteById((prev) => ({
+                                ...prev,
+                                [app.id]: e.target.value,
+                              }))
+                            }
+                            placeholder="Underwriting note"
+                            className="w-full border rounded px-2 py-1.5 text-sm text-gray-900"
+                          />
+                        </div>
+
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => void decideApplication(app.id, "approve")}
+                            className="bg-green-600 text-white rounded px-3 py-1.5 text-sm hover:bg-green-700"
+                          >
+                            Approve &amp; Set Waiting Period
+                          </button>
+                          <button
+                            onClick={() => void decideApplication(app.id, "reject")}
+                            className="border border-red-300 text-red-700 rounded px-3 py-1.5 text-sm hover:bg-red-50"
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           )}
         </section>
 

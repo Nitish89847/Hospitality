@@ -1,4 +1,5 @@
 from django.db import models
+from django.db.models import Q
 
 # Create your models here.
 
@@ -62,6 +63,14 @@ class Policy(models.Model):
         ("cancelled", "Cancelled"),
     ]
 
+    status = models.CharField(
+    max_length=20,
+    choices=STATUS_CHOICES,
+    default="pending",
+    )
+
+    is_active = models.BooleanField(default=False)
+
 
     """A patient's enrollment in a plan. Terms are read from `plan`."""
     owner = models.ForeignKey(
@@ -76,20 +85,68 @@ class Policy(models.Model):
         related_name="enrollments",
     )
     policy_number = models.CharField(max_length=50, blank=True)
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="active")
     premium = models.DecimalField(max_digits=12, decimal_places=2, default=0)
-    is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    # Payment fields
+    payment_method = models.CharField(max_length=20, blank=True)  # upi, card, netbanking
+    payment_status = models.CharField(
+        max_length=20,
+        choices=[("unpaid", "Unpaid"), ("paid", "Paid"), ("refunded", "Refunded")],
+        default="unpaid",
+    )
+    razorpay_order_id = models.CharField(max_length=100, blank=True)
+    razorpay_payment_id = models.CharField(max_length=100, blank=True)
+    paid_at = models.DateTimeField(null=True, blank=True)
+
+    # Underwriting & waiting period fields
+    waiting_period_days = models.PositiveIntegerField(default=0)
+    waiting_period_ends_at = models.DateTimeField(null=True, blank=True)
+    provider_note = models.CharField(max_length=255, blank=True)
+    approved_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=["owner", "plan"], name="unique_owner_plan"
+                fields=["owner", "plan"],
+                condition=Q(status__in=["pending", "active"]),
+                name="unique_active_or_pending_owner_plan",
             )
         ]
 
     def __str__(self):
         return f"{self.owner.username} - {self.plan}"
+
+
+class PolicyApplication(models.Model):
+    GENDER_CHOICES = [
+        ("male", "Male"),
+        ("female", "Female"),
+        ("other", "Other"),
+    ]
+
+    policy = models.OneToOneField(
+        Policy, on_delete=models.CASCADE, related_name="application"
+    )
+    # Personal information
+    full_name = models.CharField(max_length=255)
+    date_of_birth = models.DateField()
+    gender = models.CharField(max_length=20, choices=GENDER_CHOICES)
+    mobile_number = models.CharField(max_length=20)
+    email = models.EmailField()
+    residential_address = models.TextField()
+
+    # Pre-existing Diseases / Medical History
+    has_preexisting_disease = models.BooleanField(default=False)
+    preexisting_conditions = models.JSONField(default=list, blank=True)
+    approximate_diagnosis_date = models.DateField(null=True, blank=True)
+    currently_on_medication = models.BooleanField(default=False)
+    medication_details = models.TextField(blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Application for {self.full_name} ({self.policy_id})"
 
 
 

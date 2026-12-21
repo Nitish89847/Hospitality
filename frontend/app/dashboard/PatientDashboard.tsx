@@ -1,8 +1,13 @@
-
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
+  }
+}
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 
@@ -18,6 +23,7 @@ type Plan = {
   name: string;
   scheme_type: string;
   sum_insured: string;
+  annual_premium: string;
   room_eligibility: RoomEligibility | null;
   covered_procedures: string[] | null;
   exclusions: string[] | null;
@@ -37,7 +43,12 @@ type MyPolicy = {
   insurer_id: number;
   insurer_name: string;
   plan: Plan;
+  status: "pending" | "active" | "rejected" | "cancelled";
   is_active: boolean;
+  waiting_period_days: number;
+  waiting_period_ends_at: string | null;
+  provider_note: string;
+  can_claim: boolean;
   created_at: string;
 };
 
@@ -86,6 +97,32 @@ const DOC_LABELS: Record<string, string> = {
   reports: "Prescription / reports",
   id: "ID proof",
   other: "Other",
+};
+
+const CONDITIONS = [
+  "Diabetes",
+  "High blood pressure",
+  "Heart disease",
+  "Asthma or respiratory disease",
+  "Thyroid disorder",
+  "Kidney disease",
+  "Cancer",
+  "Other",
+] as const;
+
+const EMPTY_ENROLL_FORM = {
+  full_name: "",
+  date_of_birth: "",
+  gender: "male",
+  mobile_number: "",
+  email: "",
+  residential_address: "",
+  has_preexisting_disease: "no",
+  preexisting_conditions: [] as string[],
+  approximate_diagnosis_date: "",
+  currently_on_medication: "no",
+  medication_details: "",
+  payment_method: "upi",
 };
 
 const STEPS = ["Submitted", "Hospital review", "Insurer review", "Payment"];
@@ -182,6 +219,46 @@ function authHeaders(): HeadersInit {
   };
 }
 
+async function fetchWithAuth(
+  url: string,
+  options: RequestInit = {},
+  isFormData = false
+) {
+  const buildHeaders = () => ({
+    ...(isFormData ? bearer() : authHeaders()),
+    ...(options.headers || {}),
+  });
+
+  let res = await fetch(url, { ...options, headers: buildHeaders() });
+
+  if (res.status === 401) {
+    const refresh = sessionStorage.getItem("refresh_token");
+    if (refresh) {
+      const r = await fetch(`${API_URL}/api/token/refresh/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh }),
+      });
+      if (r.ok) {
+        const { access } = await r.json();
+        sessionStorage.setItem("access_token", access);
+        res = await fetch(url, { ...options, headers: buildHeaders() });
+      }
+    }
+  }
+
+  return res;
+}
+
+function formatApiError(data: Record<string, unknown>, fallback: string) {
+  if (typeof data?.detail === "string") return data.detail;
+  const entries = Object.entries(data || {}).map(([k, v]) => {
+    const msg = Array.isArray(v) ? v.join(" ") : String(v);
+    return `${k}: ${msg}`;
+  });
+  return entries.length > 0 ? entries.join(" | ") : fallback;
+}
+
 export default function PatientDashboard() {
   const router = useRouter();
 
@@ -192,7 +269,15 @@ export default function PatientDashboard() {
   const [search, setSearch] = useState("");
   const [scheme, setScheme] = useState("all");
   const [expandedPlan, setExpandedPlan] = useState<number | null>(null);
-  const [enrollingId, setEnrollingId] = useState<number | null>(null);
+
+  const [enrollTarget, setEnrollTarget] = useState<{
+    insurerId: number;
+    insurerName: string;
+    plan: Plan;
+  } | null>(null);
+  const [enrollForm, setEnrollForm] = useState(EMPTY_ENROLL_FORM);
+  const [enrollError, setEnrollError] = useState("");
+  const [enrollSaving, setEnrollSaving] = useState(false);
 
   const [message, setMessage] = useState<{
     type: "success" | "error";
@@ -220,18 +305,28 @@ export default function PatientDashboard() {
   const [cSaving, setCSaving] = useState(false);
 
   const enrolledPlans = useMemo(
-    () => new Set(myPolicies.map((p) => p.plan?.id)),
+    () =>
+      new Set(
+        myPolicies
+          .filter((p) => p.status === "pending" || p.status === "active")
+          .map((p) => p.plan?.id)
+      ),
     [myPolicies]
   );
 
-  const hasActivePolicy = myPolicies.some((p) => p.is_active);
+  const hasClaimablePolicy = myPolicies.some((p) => p.can_claim);
 
   async function loadMyPolicies() {
     try {
-      const res = await fetch(
-        `${API_URL}/api/insurance/insurers/my-policies/`,
-        { headers: authHeaders() }
+      const res = await fetchWithAuth(
+        `${API_URL}/api/insurance/insurers/my-policies/`
       );
+
+      if (res.status === 401) {
+        sessionStorage.clear();
+        router.replace("/login");
+        return;
+      }
 
       if (res.ok) {
         setMyPolicies(await res.json());
@@ -255,12 +350,8 @@ export default function PatientDashboard() {
 
       try {
         const [insurersRes, policiesRes] = await Promise.all([
-          fetch(`${API_URL}/api/insurance/insurers/`, {
-            headers: authHeaders(),
-          }),
-          fetch(`${API_URL}/api/insurance/insurers/my-policies/`, {
-            headers: authHeaders(),
-          }),
+          fetchWithAuth(`${API_URL}/api/insurance/insurers/`),
+          fetchWithAuth(`${API_URL}/api/insurance/insurers/my-policies/`),
         ]);
 
         if (insurersRes.status === 401 || policiesRes.status === 401) {
@@ -300,56 +391,218 @@ export default function PatientDashboard() {
     router.push("/login");
   }
 
-  async function enroll(insurerId: number, planId: number) {
-    setEnrollingId(planId);
+  function openEnrollModal(insurerId: number, insurerName: string, plan: Plan) {
+    setEnrollForm(EMPTY_ENROLL_FORM);
+    setEnrollError("");
     setMessage(null);
+    setEnrollTarget({ insurerId, insurerName, plan });
+  }
 
+  function toggleCondition(cond: string) {
+    setEnrollForm((prev) => {
+      const exists = prev.preexisting_conditions.includes(cond);
+      return {
+        ...prev,
+        preexisting_conditions: exists
+          ? prev.preexisting_conditions.filter((c) => c !== cond)
+          : [...prev.preexisting_conditions, cond],
+      };
+    });
+  }
+
+  async function finalizeEnrollment(
+    insurerId: number,
+    payload: Record<string, unknown>
+  ) {
+    const verifyRes = await fetchWithAuth(
+      `${API_URL}/api/insurance/insurers/${insurerId}/enroll-verify/`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    );
+
+    if (verifyRes.status === 401) {
+      sessionStorage.clear();
+      router.replace("/login");
+      return;
+    }
+
+    const verifyData = (await verifyRes.json().catch(() => ({}))) as Record<
+      string,
+      unknown
+    >;
+    if (!verifyRes.ok) {
+      throw new Error(
+        formatApiError(
+          verifyData,
+          `Could not verify enrollment (${verifyRes.status}).`
+        )
+      );
+    }
+
+    setMyPolicies((prev) => [verifyData as unknown as MyPolicy, ...prev]);
+    setEnrollTarget(null);
+    setMessage({
+      type: "success",
+      text: "Application submitted! Waiting for insurance provider review.",
+    });
+  }
+
+  async function submitEnrollment(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!enrollTarget) return;
+    setEnrollError("");
+
+    const hasDisease = enrollForm.has_preexisting_disease === "yes";
+    if (hasDisease && enrollForm.preexisting_conditions.length === 0) {
+      setEnrollError("Select at least one applicable pre-existing condition.");
+      return;
+    }
+
+    const application = {
+      full_name: enrollForm.full_name.trim(),
+      date_of_birth: enrollForm.date_of_birth,
+      gender: enrollForm.gender,
+      mobile_number: enrollForm.mobile_number.trim(),
+      email: enrollForm.email.trim(),
+      residential_address: enrollForm.residential_address.trim(),
+      has_preexisting_disease: hasDisease,
+      preexisting_conditions: hasDisease ? enrollForm.preexisting_conditions : [],
+      approximate_diagnosis_date:
+        hasDisease && enrollForm.approximate_diagnosis_date
+          ? enrollForm.approximate_diagnosis_date
+          : null,
+      currently_on_medication: enrollForm.currently_on_medication === "yes",
+      medication_details:
+        enrollForm.currently_on_medication === "yes"
+          ? enrollForm.medication_details.trim()
+          : "",
+    };
+
+    const basePayload = {
+      plan_id: enrollTarget.plan.id,
+      payment_method: enrollForm.payment_method,
+      application,
+    };
+
+    setEnrollSaving(true);
     try {
-      const res = await fetch(
-        `${API_URL}/api/insurance/insurers/${insurerId}/enroll/`,
+      const orderRes = await fetchWithAuth(
+        `${API_URL}/api/insurance/insurers/${enrollTarget.insurerId}/enroll-order/`,
         {
           method: "POST",
-          headers: authHeaders(),
-          body: JSON.stringify({ plan_id: planId }),
+          body: JSON.stringify(basePayload),
         }
       );
 
-      const data = await res.json().catch(() => ({}));
-
-      if (res.ok) {
-        setMyPolicies((prev) => [data as MyPolicy, ...prev]);
-        setMessage({
-          type: "success",
-          text: "You are now enrolled in this plan.",
-        });
-      } else if (res.status === 400) {
-        await loadMyPolicies();
-        setMessage({
-          type: "error",
-          text: data.detail || "Already enrolled.",
-        });
-      } else {
-        setMessage({
-          type: "error",
-          text: data.detail || "Enrollment failed.",
-        });
+      if (orderRes.status === 401) {
+        sessionStorage.clear();
+        router.replace("/login");
+        return;
       }
-    } catch {
-      setMessage({
-        type: "error",
-        text: "Network error. Please try again.",
+
+      const orderData = (await orderRes.json().catch(() => ({}))) as Record<
+        string,
+        unknown
+      >;
+      if (!orderRes.ok) {
+        if (orderRes.status === 400) await loadMyPolicies();
+        setEnrollError(
+          formatApiError(
+            orderData,
+            `Could not start enrollment (${orderRes.status}).`
+          )
+        );
+        setEnrollSaving(false);
+        return;
+      }
+
+      if (!orderData.requires_payment) {
+        await finalizeEnrollment(enrollTarget.insurerId, basePayload);
+        setEnrollSaving(false);
+        return;
+      }
+
+      if (!window.Razorpay) {
+        setEnrollError(
+          "Razorpay checkout failed to load. Please refresh and try again."
+        );
+        setEnrollSaving(false);
+        return;
+      }
+
+      const targetInsurerId = enrollTarget.insurerId;
+      const rzp = new window.Razorpay({
+        key: orderData.razorpay_key_id,
+        amount: orderData.amount,
+        currency: orderData.currency,
+        name: "Hospitality",
+        description: `${enrollTarget.plan.name} — Annual Premium`,
+        order_id: orderData.order_id,
+        prefill: {
+          name: application.full_name,
+          email: application.email,
+          contact: application.mobile_number,
+        },
+        config: {
+          display: {
+            blocks: {
+              preferred: {
+                name: "Selected payment method",
+                instruments: [{ method: enrollForm.payment_method }],
+              },
+            },
+            sequence: ["block.preferred"],
+            preferences: { show_default_blocks: true },
+          },
+        },
+        modal: {
+          ondismiss: () => setEnrollSaving(false),
+        },
+        handler: async (response: {
+          razorpay_order_id: string;
+          razorpay_payment_id: string;
+          razorpay_signature: string;
+        }) => {
+          try {
+            await finalizeEnrollment(targetInsurerId, {
+              ...basePayload,
+              ...response,
+            });
+          } catch (err) {
+            setEnrollError(
+              err instanceof Error ? err.message : "Verification failed."
+            );
+          } finally {
+            setEnrollSaving(false);
+          }
+        },
       });
-    } finally {
-      setEnrollingId(null);
+      rzp.open();
+    } catch (err) {
+      setEnrollError(
+        err instanceof Error
+          ? err.message
+          : "Network error. Please try again."
+      );
+      setEnrollSaving(false);
     }
   }
 
   async function loadClaims() {
     try {
-      const res = await fetch(
+      const res = await fetchWithAuth(
         `${API_URL}/api/insurance/insurers/claims/`,
-        { headers: bearer() }
+        {},
+        true
       );
+
+      if (res.status === 401) {
+        sessionStorage.clear();
+        router.replace("/login");
+        return;
+      }
 
       if (res.ok) {
         setClaims(await res.json());
@@ -381,10 +634,17 @@ export default function PatientDashboard() {
     setShowClaim(true);
 
     try {
-      const res = await fetch(
+      const res = await fetchWithAuth(
         `${API_URL}/api/insurance/insurers/claim-hospitals/`,
-        { headers: bearer() }
+        {},
+        true
       );
+
+      if (res.status === 401) {
+        sessionStorage.clear();
+        router.replace("/login");
+        return;
+      }
 
       if (res.ok) {
         setHospitals(await res.json());
@@ -403,9 +663,10 @@ export default function PatientDashboard() {
     if (!id) return;
 
     try {
-      const res = await fetch(
+      const res = await fetchWithAuth(
         `${API_URL}/api/insurance/insurers/claim-packages/?hospital_id=${encodeURIComponent(id)}`,
-        { headers: bearer() }
+        {},
+        true
       );
 
       if (res.ok) {
@@ -425,8 +686,8 @@ export default function PatientDashboard() {
     e.preventDefault();
     setCError("");
 
-    if (!myPolicies.some((p) => p.id.toString() === cPolicy && p.is_active)) {
-      setCError("Select an active policy.");
+    if (!myPolicies.some((p) => p.id.toString() === cPolicy && p.can_claim)) {
+      setCError("Select an active policy that is past its waiting period.");
       return;
     }
 
@@ -497,14 +758,20 @@ export default function PatientDashboard() {
     setCSaving(true);
 
     try {
-      const res = await fetch(
+      const res = await fetchWithAuth(
         `${API_URL}/api/insurance/insurers/claims/`,
         {
           method: "POST",
-          headers: bearer(),
           body: fd,
-        }
+        },
+        true
       );
+
+      if (res.status === 401) {
+        sessionStorage.clear();
+        router.replace("/login");
+        return;
+      }
 
       const data = await res.json().catch(() => ({}));
 
@@ -647,15 +914,46 @@ export default function PatientDashboard() {
                       </p>
                     </div>
 
-                    <span
-                      className={`text-xs px-2 py-1 rounded ${
-                        pol.is_active
-                          ? "bg-green-50 text-green-700"
-                          : "bg-gray-100 text-gray-600"
-                      }`}
-                    >
-                      {pol.is_active ? "Active" : "Inactive"}
-                    </span>
+                    {(() => {
+                      if (pol.status === "pending") {
+                        return (
+                          <span className="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700">
+                            Pending Insurer Review
+                          </span>
+                        );
+                      }
+                      if (pol.status === "rejected") {
+                        return (
+                          <span className="text-xs px-2 py-1 rounded bg-red-50 text-red-700">
+                            Rejected
+                          </span>
+                        );
+                      }
+                      if (
+                        pol.status === "active" &&
+                        !pol.can_claim &&
+                        pol.waiting_period_ends_at
+                      ) {
+                        return (
+                          <span className="text-xs px-2 py-1 rounded bg-blue-50 text-blue-700">
+                            Waiting Period (until{" "}
+                            {formatDate(pol.waiting_period_ends_at)})
+                          </span>
+                        );
+                      }
+                      if (pol.can_claim) {
+                        return (
+                          <span className="text-xs px-2 py-1 rounded bg-green-50 text-green-700">
+                            Active
+                          </span>
+                        );
+                      }
+                      return (
+                        <span className="text-xs px-2 py-1 rounded bg-gray-100 text-gray-600">
+                          Inactive
+                        </span>
+                      );
+                    })()}
                   </div>
 
                   <p className="text-sm text-gray-600 mt-2">
@@ -669,6 +967,21 @@ export default function PatientDashboard() {
                     Enrolled {formatDate(pol.created_at)}
                     {pol.policy_number && ` · Policy no. ${pol.policy_number}`}
                   </p>
+
+                  {pol.status === "active" &&
+                    !pol.can_claim &&
+                    pol.waiting_period_ends_at && (
+                      <p className="text-xs text-amber-700 mt-1">
+                        Claims cannot be filed during the waiting period (ends{" "}
+                        {formatDate(pol.waiting_period_ends_at)}).
+                      </p>
+                    )}
+
+                  {pol.status === "rejected" && pol.provider_note && (
+                    <p className="text-xs text-red-700 mt-1">
+                      Insurer note: {pol.provider_note}
+                    </p>
+                  )}
                 </div>
               ))}
             </div>
@@ -692,7 +1005,7 @@ export default function PatientDashboard() {
 
               <button
                 onClick={openClaim}
-                disabled={!hasActivePolicy}
+                disabled={!hasClaimablePolicy}
                 className="bg-blue-600 text-white rounded px-3 py-1.5 text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
               >
                 + New claim
@@ -706,9 +1019,9 @@ export default function PatientDashboard() {
             </p>
           )}
 
-          {!hasActivePolicy && (
+          {!hasClaimablePolicy && (
             <p className="text-sm text-gray-600 mb-3">
-              Enroll in an active plan to file a claim.
+              You need an active policy past its waiting period to file a claim.
             </p>
           )}
 
@@ -884,7 +1197,8 @@ export default function PatientDashboard() {
                             <p className="text-sm text-gray-600">
                               {SCHEME_LABELS[plan.scheme_type] ||
                                 plan.scheme_type}{" "}
-                              · Cover {formatINR(plan.sum_insured)} · Co-pay{" "}
+                              · Cover {formatINR(plan.sum_insured)} · Premium{" "}
+                              {formatINR(plan.annual_premium)}/yr · Co-pay{" "}
                               {Number(plan.co_pay_percent)}%
                             </p>
                           </div>
@@ -900,15 +1214,11 @@ export default function PatientDashboard() {
                             </button>
 
                             <button
-                              onClick={() => enroll(ins.id, plan.id)}
-                              disabled={enrolled || enrollingId === plan.id}
+                              onClick={() => openEnrollModal(ins.id, ins.name, plan)}
+                              disabled={enrolled}
                               className="bg-blue-600 text-white rounded px-3 py-1.5 text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
                             >
-                              {enrolled
-                                ? "Enrolled"
-                                : enrollingId === plan.id
-                                  ? "Enrolling..."
-                                  : "Enroll"}
+                              {enrolled ? "Applied / Enrolled" : "Enroll"}
                             </button>
                           </div>
                         </div>
@@ -1037,7 +1347,7 @@ export default function PatientDashboard() {
                 <option value="">Select a policy</option>
 
                 {myPolicies
-                  .filter((p) => p.is_active)
+                  .filter((p) => p.can_claim)
                   .map((p) => (
                     <option key={p.id} value={String(p.id)}>
                       {p.insurer_name} - {p.plan?.name}
@@ -1252,6 +1562,319 @@ export default function PatientDashboard() {
                 className="bg-blue-600 text-white rounded px-4 py-2 text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
               >
                 {cSaving ? "Submitting..." : "Submit claim"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Enrollment form & Razorpay modal */}
+      {enrollTarget && (
+        <div
+          className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50 overflow-y-auto"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !enrollSaving) {
+              setEnrollTarget(null);
+            }
+          }}
+        >
+          <form
+            onSubmit={submitEnrollment}
+            className="bg-white rounded-lg shadow-md w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 my-8"
+          >
+            <h2 className="text-lg font-semibold text-gray-900">
+              Enroll in {enrollTarget.plan.name}
+            </h2>
+            <p className="text-sm text-gray-600 mb-4">
+              {enrollTarget.insurerName} · Cover{" "}
+              {formatINR(enrollTarget.plan.sum_insured)}
+            </p>
+
+            {enrollError && (
+              <p role="alert" className="text-red-600 text-sm mb-4">
+                {enrollError}
+              </p>
+            )}
+
+            {/* Section 1: Personal information */}
+            <h3 className="text-sm font-semibold text-gray-900 uppercase tracking-wide mb-3">
+              Personal information
+            </h3>
+
+            <div className="grid gap-3 sm:grid-cols-2 mb-6">
+              <label className="block sm:col-span-2">
+                <span className="text-sm font-medium text-gray-700">Full name *</span>
+                <input
+                  type="text"
+                  required
+                  value={enrollForm.full_name}
+                  onChange={(e) =>
+                    setEnrollForm({ ...enrollForm, full_name: e.target.value })
+                  }
+                  className="mt-1 w-full border rounded px-3 py-2 text-gray-900"
+                />
+              </label>
+
+              <label className="block">
+                <span className="text-sm font-medium text-gray-700">Date of birth *</span>
+                <input
+                  type="date"
+                  required
+                  value={enrollForm.date_of_birth}
+                  onChange={(e) =>
+                    setEnrollForm({ ...enrollForm, date_of_birth: e.target.value })
+                  }
+                  className="mt-1 w-full border rounded px-3 py-2 text-gray-900"
+                />
+              </label>
+
+              <label className="block">
+                <span className="text-sm font-medium text-gray-700">Gender</span>
+                <select
+                  value={enrollForm.gender}
+                  onChange={(e) =>
+                    setEnrollForm({ ...enrollForm, gender: e.target.value })
+                  }
+                  className="mt-1 w-full border rounded px-3 py-2 text-gray-900 bg-white"
+                >
+                  <option value="male">Male</option>
+                  <option value="female">Female</option>
+                  <option value="other">Other</option>
+                </select>
+              </label>
+
+              <label className="block">
+                <span className="text-sm font-medium text-gray-700">Mobile number *</span>
+                <input
+                  type="tel"
+                  required
+                  value={enrollForm.mobile_number}
+                  onChange={(e) =>
+                    setEnrollForm({ ...enrollForm, mobile_number: e.target.value })
+                  }
+                  className="mt-1 w-full border rounded px-3 py-2 text-gray-900"
+                />
+              </label>
+
+              <label className="block">
+                <span className="text-sm font-medium text-gray-700">Email address *</span>
+                <input
+                  type="email"
+                  required
+                  value={enrollForm.email}
+                  onChange={(e) =>
+                    setEnrollForm({ ...enrollForm, email: e.target.value })
+                  }
+                  className="mt-1 w-full border rounded px-3 py-2 text-gray-900"
+                />
+              </label>
+
+              <label className="block sm:col-span-2">
+                <span className="text-sm font-medium text-gray-700">Residential address *</span>
+                <textarea
+                  rows={2}
+                  required
+                  value={enrollForm.residential_address}
+                  onChange={(e) =>
+                    setEnrollForm({ ...enrollForm, residential_address: e.target.value })
+                  }
+                  className="mt-1 w-full border rounded px-3 py-2 text-gray-900"
+                />
+              </label>
+            </div>
+
+            {/* Section 2: Pre-existing Diseases / Medical History */}
+            <h3 className="text-sm font-semibold text-gray-900 uppercase tracking-wide mb-1">
+              Pre-existing Diseases / Medical History
+            </h3>
+            <p className="text-xs text-gray-600 mb-3">
+              Declare medical conditions diagnosed before applying for insurance.
+            </p>
+
+            <div className="space-y-4 mb-6">
+              <div>
+                <p className="text-sm font-medium text-gray-700 mb-1">
+                  1. Do you have any pre-existing disease or medical condition? *
+                </p>
+                <div className="flex gap-4 text-sm text-gray-800">
+                  {(["yes", "no"] as const).map((val) => (
+                    <label key={val} className="inline-flex items-center gap-1.5">
+                      <input
+                        type="radio"
+                        name="has_preexisting_disease"
+                        value={val}
+                        checked={enrollForm.has_preexisting_disease === val}
+                        onChange={(e) =>
+                          setEnrollForm({
+                            ...enrollForm,
+                            has_preexisting_disease: e.target.value,
+                          })
+                        }
+                      />
+                      {val === "yes" ? "Yes" : "No"}
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              {enrollForm.has_preexisting_disease === "yes" && (
+                <>
+                  <div>
+                    <p className="text-sm font-medium text-gray-700 mb-2">
+                      2. Select applicable conditions
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm text-gray-800">
+                      {CONDITIONS.map((cond) => (
+                        <label key={cond} className="inline-flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={enrollForm.preexisting_conditions.includes(cond)}
+                            onChange={() => toggleCondition(cond)}
+                          />
+                          {cond}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+
+                  <label className="block">
+                    <span className="text-sm font-medium text-gray-700">
+                      Approximate diagnosis date
+                    </span>
+                    <input
+                      type="date"
+                      value={enrollForm.approximate_diagnosis_date}
+                      onChange={(e) =>
+                        setEnrollForm({
+                          ...enrollForm,
+                          approximate_diagnosis_date: e.target.value,
+                        })
+                      }
+                      className="mt-1 w-full border rounded px-3 py-2 text-gray-900"
+                    />
+                  </label>
+                </>
+              )}
+
+              <div>
+                <p className="text-sm font-medium text-gray-700 mb-1">
+                  3. Are you currently taking medication or receiving treatment?
+                </p>
+                <div className="flex gap-4 text-sm text-gray-800">
+                  {(["yes", "no"] as const).map((val) => (
+                    <label key={val} className="inline-flex items-center gap-1.5">
+                      <input
+                        type="radio"
+                        name="currently_on_medication"
+                        value={val}
+                        checked={enrollForm.currently_on_medication === val}
+                        onChange={(e) =>
+                          setEnrollForm({
+                            ...enrollForm,
+                            currently_on_medication: e.target.value,
+                          })
+                        }
+                      />
+                      {val === "yes" ? "Yes" : "No"}
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              {enrollForm.currently_on_medication === "yes" && (
+                <label className="block">
+                  <span className="text-sm font-medium text-gray-700">
+                    Medication or treatment details
+                  </span>
+                  <textarea
+                    rows={2}
+                    value={enrollForm.medication_details}
+                    onChange={(e) =>
+                      setEnrollForm({
+                        ...enrollForm,
+                        medication_details: e.target.value,
+                      })
+                    }
+                    className="mt-1 w-full border rounded px-3 py-2 text-gray-900"
+                  />
+                </label>
+              )}
+            </div>
+
+            {/* Section 3: Premium Payment */}
+            <h3 className="text-sm font-semibold text-gray-900 uppercase tracking-wide mb-1">
+              Premium Payment
+            </h3>
+            <p className="text-xs text-gray-600 mb-3">
+              Health insurance · One-time annual payment
+            </p>
+
+            <div className="space-y-2 mb-4">
+              {[
+                { id: "upi", title: "UPI", sub: "Pay using a supported UPI app" },
+                {
+                  id: "card",
+                  title: "Debit / Credit Card",
+                  sub: "Use your payment card through a secure gateway",
+                },
+                {
+                  id: "netbanking",
+                  title: "Net banking",
+                  sub: "Pay through your bank",
+                },
+              ].map((m) => (
+                <label
+                  key={m.id}
+                  className={`flex items-start gap-3 border rounded p-3 cursor-pointer ${
+                    enrollForm.payment_method === m.id
+                      ? "border-blue-600 bg-blue-50/40"
+                      : "border-gray-200"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="payment_method"
+                    value={m.id}
+                    checked={enrollForm.payment_method === m.id}
+                    onChange={(e) =>
+                      setEnrollForm({ ...enrollForm, payment_method: e.target.value })
+                    }
+                    className="mt-1"
+                  />
+                  <div>
+                    <p className="text-sm font-medium text-gray-900">{m.title}</p>
+                    <p className="text-xs text-gray-600">{m.sub}</p>
+                  </div>
+                </label>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-between rounded bg-gray-50 border p-3 mb-5">
+              <span className="text-sm text-gray-700">Annual premium</span>
+              <span className="text-lg font-semibold text-gray-900">
+                {formatINR(enrollTarget.plan.annual_premium)}
+              </span>
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={enrollSaving}
+                onClick={() => setEnrollTarget(null)}
+                className="border rounded px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={enrollSaving}
+                className="bg-blue-600 text-white rounded px-4 py-2 text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
+              >
+                {enrollSaving
+                  ? "Processing..."
+                  : Number(enrollTarget.plan.annual_premium) > 0
+                    ? `Pay ${formatINR(enrollTarget.plan.annual_premium)} & Submit`
+                    : "Submit Application"}
               </button>
             </div>
           </form>
