@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <defs>
+    <linearGradient id="hospNavy" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="100%" stop-color="#1e293b" />
+    </linearGradient>
+  </defs>
+  <rect width="40" height="40" rx="11" fill="url(#hospNavy)" />
+  <path
+    d="M20 7.5 10.5 11.7v7.1c0 6.1 4.1 11.5 9.5 13.7 5.4-2.2 9.5-7.6 9.5-13.7v-7.1L20 7.5Z"
+    stroke="#ffffff"
+    stroke-width="2"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M20 14.5v10M15 19.5h10"
+    stroke="#fb7185"
+    stroke-width="2.6"
+    stroke-linecap="round"
+  />
+</svg>
